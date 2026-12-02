@@ -18,6 +18,11 @@ cleanup = true
 # Run inside tmux/screen (useful for long updates over SSH)
 # run_in_tmux = true
 
+[post_commands]
+# Runs after brew has upgraded the CLI. ~/.config/topgrade links into the
+# dotfiles, so this finds bin/ wherever the dotfiles are cloned.
+"OpenSpec skills" = "\"$(cd ~/.config/topgrade && pwd -P)/../../bin/openspec-skills\""
+
 [commands]
 # Custom commands to run during updates
 # "npm" = "npm update --location global --force"

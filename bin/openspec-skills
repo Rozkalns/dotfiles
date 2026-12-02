@@ -1,0 +1,34 @@
+#!/bin/bash
+# Install or refresh OpenSpec's skills for Claude Code and Codex, globally.
+#
+# OpenSpec owns these skills, so they are not kept in the dotfiles. The CLI
+# (Homebrew, see homebrew/Brewfile) ships them: this puts the real copy in
+# ~/.agents/skills and links it from ~/.claude/skills, the same layout as the
+# dotfiles skills. Run it after every OpenSpec upgrade; topgrade does that
+# nightly in [post_commands], and the 2026-12-02 migration does it once.
+#
+# `openspec update` only refreshes skills inside a project, and `openspec init`
+# also writes an openspec/ folder, so init runs in a throwaway folder.
+
+set -euo pipefail
+
+if ! command -v openspec >/dev/null 2>&1; then
+    echo "openspec not found; install it with: brew install openspec" >&2
+    exit 1
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+cd "$tmp"
+CI=1 openspec init --scope global --tools claude,codex --no-animation >/dev/null
+
+for skill in "$HOME"/.agents/skills/openspec*/; do
+    name="$(basename "$skill")"
+    if [ ! -f "$HOME/.claude/skills/$name/SKILL.md" ]; then
+        echo "Claude cannot reach $name through ~/.claude/skills." >&2
+        exit 1
+    fi
+done
+
+echo "OpenSpec $(openspec --version) skills installed in ~/.agents/skills."

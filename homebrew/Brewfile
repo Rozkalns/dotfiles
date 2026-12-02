@@ -27,6 +27,7 @@ brew "pandoc"
 # brew "composer"  # Not needed - bundled with Herd
 brew "curl"
 brew "jq"
+brew "openspec"  # Spec-driven development; bin/openspec-skills installs its skills
 brew "jrnl"
 brew "mailpit", restart_service: :changed
 brew "neovim"
