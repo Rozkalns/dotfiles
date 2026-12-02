@@ -82,7 +82,7 @@ glab api "merge_requests?scope=created_by_me&state=all&updated_after=$(date -v-7
   | jq -rs 'add | .[] | [.project_id, .source_branch, .state] | @tsv'
 ```
 
-Join the two on project + branch. Keep pushes older than 30 days, skip `main`/`master`, and drop branches whose MR is `merged` (usually deleted on merge) or `opened` (already covered above). Only the rest – no MR, or a closed MR – need a call each to check the branch still exists: `glab api "projects/<id>/repository/branches/<url-encoded ref>"` (404 = already gone, drop it). Measured 2026-11-27: 143 old pushes → 20 calls.
+Join the two on project + branch. Keep pushes older than 30 days, skip `main`/`master`, and drop branches whose MR is `merged` (usually deleted on merge) or `opened` (already covered above). Only the rest – no MR, or a closed MR – need a call each to check the branch still exists: `glab api "projects/<id>/repository/branches/<url-encoded ref>" 2>/dev/null | jq -e '.name' >/dev/null`. A 404 still prints an error body, so test for `.name`, not for non-empty output (a first run listed 18 deleted branches as alive this way). Measured 2026-11-27: 143 old pushes → 20 calls.
 
 ### GitHub
 
@@ -148,7 +148,7 @@ For each `docs/backlog/*.md` (not subfolders such as `done/`): line 1 is `# Titl
 
 ### OpenSpec
 
-Per repo: `openspec list --json` (run in the repo); per store: `openspec list --json --store <id>`. A `"root": null` answer means no OpenSpec there – skip it. For each active change, count the boxes in `openspec/changes/<name>/tasks.md` and take the age from `git -C <repo> log -1 --format=%cs -- openspec/changes/<name>`.
+Per repo: `openspec list --json` (run in the repo); per store: `openspec list --json --store <id>`. A `"root": null` answer means no OpenSpec there – skip it. The JSON already has, per change, `completedTasks`, `totalTasks`, `status` (`complete` = archive it) and `lastModified` – use those. Take the age from `lastModified`, not from git: `openspec/` is often local and uncommitted.
 
 ## Output
 
