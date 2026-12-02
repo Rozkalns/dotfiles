@@ -23,9 +23,24 @@ up() {
 
     brew list openspec >/dev/null 2>&1 || brew install openspec
 
-    if command -v npm >/dev/null 2>&1 && npm ls -g @fission-ai/openspec >/dev/null 2>&1; then
-        npm uninstall -g @fission-ai/openspec
-    fi
+    # Remove every other openspec on PATH. An npm copy can sit under any Node
+    # (Herd's, ~/.nvm), so use the npm next to each binary. npm starts with
+    # `#!/usr/bin/env node`, so that folder must also come first on PATH, or it
+    # runs under another Node and looks in that Node's global folder.
+    local brew_prefix bin dir
+    brew_prefix="$(brew --prefix)"
+    while IFS= read -r bin; do
+        case "$bin" in "$brew_prefix"/*) continue ;; esac
+        dir="$(dirname "$bin")"
+        if [ -x "$dir/npm" ]; then
+            PATH="$dir:$PATH" "$dir/npm" uninstall -g @fission-ai/openspec
+        fi
+        if [ -e "$bin" ]; then
+            error "Old openspec still at $bin; remove it by hand, then run make migrate."
+            return 1
+        fi
+    done < <(type -aP openspec | awk '!seen[$0]++')
+    hash -r
 
     local link
     for link in "$HOME"/.agents/skills/openspec* "$HOME"/.claude/skills/openspec*; do

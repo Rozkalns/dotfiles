@@ -12,8 +12,19 @@
 
 set -euo pipefail
 
-if ! command -v openspec >/dev/null 2>&1; then
+# Prefer Homebrew's copy: an old npm install (Herd's Node) can come first on PATH.
+openspec_bin="openspec"
+if command -v brew >/dev/null 2>&1 && [ -x "$(brew --prefix)/bin/openspec" ]; then
+    openspec_bin="$(brew --prefix)/bin/openspec"
+elif ! command -v openspec >/dev/null 2>&1; then
     echo "openspec not found; install it with: brew install openspec" >&2
+    exit 1
+fi
+
+# Global skills need OpenSpec 2.1 or newer (`init --scope`).
+if ! "$openspec_bin" init --help 2>/dev/null | grep -q -- '--scope'; then
+    echo "$openspec_bin is $("$openspec_bin" --version), too old: global skills need 2.1+." >&2
+    echo "Remove old copies (type -a openspec) and run: brew install openspec" >&2
     exit 1
 fi
 
@@ -21,7 +32,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 cd "$tmp"
-CI=1 openspec init --scope global --tools claude,codex --no-animation >/dev/null
+CI=1 "$openspec_bin" init --scope global --tools claude,codex --no-animation >/dev/null
 
 for skill in "$HOME"/.agents/skills/openspec*/; do
     name="$(basename "$skill")"
@@ -31,4 +42,4 @@ for skill in "$HOME"/.agents/skills/openspec*/; do
     fi
 done
 
-echo "OpenSpec $(openspec --version) skills installed in ~/.agents/skills."
+echo "OpenSpec $("$openspec_bin" --version) skills installed in ~/.agents/skills."
