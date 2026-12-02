@@ -39,6 +39,15 @@ From the [Agile Manifesto](https://agilemanifesto.org/) with its [principles](ht
 - **Do not apply STE strictly.** STE is a controlled language for technical instructions, not general writing, so skip its formal vocabulary and grammar rules. Adapt tone to the audience and purpose.
 - **Scope:** this governs chat replies and general prose. It does not override a skill that defines its own register or voice (the reflections journal in my voice, the Latvian Slack voice, audience-specific JIRA and MR templates); those win where they apply.
 
+## Skills
+
+- **Upstream for skill ideas: [mattpocock/skills](https://github.com/mattpocock/skills)** (MIT). `grilling`, `grill-with-docs` and `domain-modeling` are adapted from it; each one's `LICENSE` names the upstream commit it was taken from. When I ask what is new there, and whenever you create or rework a skill, compare upstream since that commit and suggest what is worth taking. Keep his copyright notice in anything copied.
+- **His design rules, which we follow too:**
+  - Small, composable skills. No skill or framework owns the whole process: each skill does one step and names the next.
+  - A user-invoked skill may call model-invoked skills, never another user-invoked one.
+  - Facts are the agent's job, decisions are mine: look a thing up before asking me about it.
+  - Steering files (this one, `CLAUDE.md`) hold rules and pointers only. Detail lives in skills and docs.
+
 ## One rules file for every agent
 
 This file is `~/.agents/AGENTS.md`. Claude Code reads it as `~/.claude/CLAUDE.md`, and Codex reads it as `~/.codex/AGENTS.md`. Both are links to this file, so edit it only here (in the dotfiles: `dot-agents/.agents/AGENTS.md`). Skills live in `~/.agents/skills/` and are shared the same way.
