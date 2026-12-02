@@ -229,13 +229,16 @@ may_speak() {
 plain() { local s=${1//‹/}; printf '%s\n' "${s//›/}"; }
 
 # ‹AB-1234› → "Alfa Bravo one two three four"
+# config "pronounce": {"k8s": "kubernetes"} swaps whole words that the voice reads badly
 spoken() {
-  perl -CS -Mutf8 -pe '
+  PRONOUNCE=$(jq -c '.pronounce // {}' "$CONF" 2>/dev/null || echo '{}') perl -CS -Mutf8 -MJSON::PP -pe '
     BEGIN {
       @d = qw(zero one two three four five six seven eight nine);
       @n{"A".."Z"} = qw(Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike
                          November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu);
+      %p = %{ decode_json($ENV{PRONOUNCE} || "{}") };
     }
+    for my $w (keys %p) { s{\b\Q$w\E\b}{$p{$w}}gi }
     s{‹([^›]*)›}{join " ", map { /\d/ ? $d[$_] : ($n{uc $_} // ()) } split //, $1}ge' <<<"$1"
 }
 
@@ -335,12 +338,13 @@ poll() {
   done
   rm -rf "$tmp"
 
-  # a bare number only for the repo watched most; others are spoken as "kartites 798"
+  # a bare number only for the repo watched most; others are spoken as "website 798"
   snaps=$(jq '
     def repo: split("[!#]"; null)[0];
     ([keys[] | repo] | group_by(.) | max_by(length) | .[0] // "") as $main
-    | with_entries(.value.label = (if (.key | repo) == $main then "‹\(.value.num)›"
-                                   else "\(.key | repo | split("/") | last) ‹\(.value.num)›" end))' <<<"$snaps")
+    | with_entries(.value.repo_name = (.key | repo | split("/") | last)
+                   | .value.label = (if (.key | repo) == $main then "‹\(.value.num)›"
+                                     else "\(.value.repo_name) ‹\(.value.num)›" end))' <<<"$snaps")
 
   EVENTS=$(jq -n --argjson prev "$(jq '.mrs // {}' <<<"$STATE_JSON")" --argjson cur "$snaps" \
     --argjson first "$first_run" --slurpfile c "$CONF" --argjson seeded "$(jq '.authors_seeded // []' <<<"$STATE_JSON")" '
@@ -358,7 +362,8 @@ poll() {
             # an author added since the last tick: their open MRs are not news
             select($n.state == "open" and $p == null
                    and ($seeded | index([$n.author]) != null))
-            | {type: "opened", text: "\($n.author_name) opened a new MR, \($n.label)."}
+            | {type: "opened", who: $n.author_name, label: $n.label, repo: $n.repo_name, num: $n.num,
+               text: "\($n.author_name) opened a new MR, \($n.label)."}
           elif $p == null then empty
           elif $p.state == "open" and $n.state == "merged" then
             ([$chains[] | select(index([$ref]) != null)] | first // null) as $ch
@@ -391,7 +396,16 @@ poll() {
                 text: (if ($who | length) > 2 then "\($who | length) people commented on \($n.label)."
                        else "\($who | names) commented on \($n.label)." end)})
           end
-      ] end')
+      ] end
+    # several new MRs from one author are one sentence, not a repeat of the same one;
+    # when they are in different repos, each MR is named with its repo
+    | map(select(.type != "opened"))
+      + ([.[] | select(.type == "opened")] | group_by(.who)
+         | map(if length == 1 then .[0]
+               else (["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][length] // "\(length)") as $count
+                 | (if (map(.repo) | unique | length) > 1 then map("\(.repo) ‹\(.num)›") else map(.label) end) as $labels
+                 | {type: "opened", n: length, who: .[0].who,
+                    text: "\(.[0].who) opened \($count) new MRs, \($labels | names)."} end))')
 
   # a forge that goes down or comes back is said once
   local f
