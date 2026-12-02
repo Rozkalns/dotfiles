@@ -139,13 +139,14 @@ discover() {
 
 # prints one normalized snapshot as JSON
 fetch_gitlab() {
-  local ref="$1" me="$2" proj iid enc mr ap notes
+  local ref="$1" me="$2" proj iid enc mr ap notes rv
   proj=${ref%!*}; iid=${ref##*!}
   enc=$(jq -rn --arg s "$proj" '$s|@uri')
   mr=$(glab api "projects/$enc/merge_requests/$iid") || return 1
   ap=$(glab api "projects/$enc/merge_requests/$iid/approvals") || return 1
   notes=$(glab api "projects/$enc/merge_requests/$iid/notes?per_page=100&sort=desc&order_by=created_at") || return 1
-  jq -n --arg ref "$ref" --arg me "$me" --argjson mr "$mr" --argjson ap "$ap" --argjson notes "$notes" '
+  rv=$(glab api "projects/$enc/merge_requests/$iid/reviewers") || return 1
+  jq -n --arg ref "$ref" --arg me "$me" --argjson mr "$mr" --argjson ap "$ap" --argjson notes "$notes" --argjson rv "$rv" '
     def first: split(" ")[0];
     def is_bot: (.bot // false) or (.username | test("bot"; "i"));
     ($mr.state | if . == "opened" then "open" else . end) as $st
@@ -169,7 +170,9 @@ fetch_gitlab() {
             and $mr.blocking_discussions_resolved and ($mr.has_conflicts | not) and $p == "success"))),
         notes: [$notes[] | select(.system | not) | select(.author.username != $me)
                 | select(.author | is_bot | not) | {id: (.id | tostring), who: (.author.name | first)}],
-        me_reviewer: any($mr.reviewers[]; .username == $me)
+        me_reviewer: any($mr.reviewers[]; .username == $me),
+        # Submitting a review adds you as a reviewer too, so only "unreviewed" is a request waiting on you.
+        me_review_pending: any($rv[]; .user.username == $me and .state == "unreviewed")
       }'
 }
 
@@ -348,6 +351,7 @@ poll() {
       [ $cur | to_entries[] | .key as $ref | .value as $n | $prev[$ref] as $p
         | if $n.role == "review" then
             select($n.state == "open" and ($n.i_approved | not) and $n.me_reviewer != false
+                   and $n.me_review_pending != false
                    and ($p == null or ($p.me_reviewer | not)))
             | {type: "review", text: "\($n.author_name) asked you to review \($n.label). Worth a look."}
           elif $n.role == "team" then
@@ -511,7 +515,7 @@ cmd_status() {
     .mrs | map(select(.state == "open")) as $o
     | ($o | map(select(.role == "own" or .role == "extra"))) as $mine
     | ($mine | map(select(.ready)) | map(.label)) as $ready
-    | ($o | map(select(.role == "review" and (.i_approved | not))) | length) as $rev
+    | ($o | map(select(.role == "review" and (.i_approved | not) and .me_review_pending != false)) | length) as $rev
     | "\($mine | length) open merge requests."
       + (if ($ready | length) > 0 then " Ready to merge: \($ready | join(", "))." else "" end)
       + (if $rev > 0 then " \($rev) review request\(if $rev == 1 then "" else "s" end) for you." else "" end)' \
