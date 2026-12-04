@@ -234,10 +234,9 @@ WIP tickets  6 ⚠ (≤ 4) · open MRs 3 ⚠ (≤ 2) · branches 7 ⚠ (≤ 6) �
 Revisions    0.8 (2 of 5 are merge-master commits)
 ```
 
-End with **Today** – at most 5 chores, highest payoff first, each one line and one action, for example: "Merge !7679 (adds 2 d per day of waiting)", "Unassign 3 backlog tickets not in the sprint", "Delete 2 dead branches". If nothing is due: "Nothing due – keep MRs small and merge within a few days."
+End with **Today** – at most 5 suggestions, highest payoff first, each one line, one action and its reason (who waits, or what waiting costs). They are suggestions, not a plan for the day. For example: "Merge !7679 (each day of waiting adds 1 d to the month's total)", "Unassign 3 backlog tickets not in the sprint", "Delete 2 dead branches". If nothing is due: "Nothing due – keep MRs small and merge within a few days."
 
-When called from the standup, return only the top 3 items as a single `_Rotting:_` footer line (they are not for the posted text), for example:
-`_Rotting:_ !101 idle 85 d · !102 merge spikes cycle time · 8 tickets list me as Developer`
+When called from the standup (`daily` mode), return only the scorecard lines marked ⚠ and the **Today** suggestions with their reasons. The standup weighs them against the rest of the day and decides what goes first, what waits and what to drop – rot-check does not rank them against other work.
 
 ## After the list
 
