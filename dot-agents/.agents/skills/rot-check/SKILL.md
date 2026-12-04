@@ -1,6 +1,6 @@
 ---
 name: rot-check
-description: List my rotting work – idle or old MRs/PRs, branches with no open MR/PR, idle tickets and issues, stale backlog items and OpenSpec changes – each with one suggested action. Works with GitLab, GitHub, Jira, docs/backlog and OpenSpec, using whichever are available on this machine. Use when the user says "rot check", "what is rotting", "stale MRs", "stale PRs", "what needs attention", "clean up my branches", "why is my cycle time high", "DevMetrics", or before merging an MR/PR that is months old. `/rot-check all` gives an overview of every repo under ~/code. The reflections standup calls it for its `_Rotting:_` footer.
+description: List my rotting work – idle or old MRs/PRs, branches with no open MR/PR, idle tickets and issues, stale backlog items and OpenSpec changes – each with one suggested action. With `daily`, it starts with a month-to-date scorecard against fixed targets (cycle time, change failures, WIP, open MRs, stale work) and ends with today's chore list. Works with GitLab, GitHub, Jira, docs/backlog and OpenSpec, using whichever are available on this machine. Use when the user says "rot check", "what is rotting", "stale MRs", "stale PRs", "what needs attention", "clean up my branches", "why is my cycle time high", "DevMetrics", "how am I doing on the metrics", "daily check", "what did I miss", or before merging an MR/PR that is months old. `/rot-check all` gives an overview of every repo under ~/code. The reflections standup calls it for its `_Rotting:_` footer.
 ---
 
 # Rot check
@@ -9,22 +9,26 @@ Find work that is quietly going stale and say what to do with each item. Read-on
 
 ## Why this exists
 
-This check is for finding real neglect, not for gaming the metrics. See "Outcomes over output" and "Small and often" under Values in `~/.agents/AGENTS.md`: never split, merge, close or time work just to move a number.
+This check is for finding real neglect and for following the team's delivery rules, not for gaming the metrics. See "Outcomes over output" and "Small and often" under Values in `~/.agents/AGENTS.md`: never split, merge, close or time work just to move a number. Every action below fixes a real cause; the number follows.
 
-At work, the team leads review per-developer metrics (open MRs, open and stale branches, WIP tickets, cycle time). There is no published rubric, so the thresholds below are working guesses. What we observed (not confirmed):
+At work, the team leads review per-developer DevMetrics. The rules that matter here:
 
-- **Cycle time** behaves like *first commit → merge*, averaged over the MRs merged in a month. One old MR merged late can turn a 4-day month into a 4-week month.
-- **WIP tickets** seems to count tickets where the user is the assignee **or in the Developer field**.
-- **Open MRs** counts every repo, not only the main one.
+- **Floors.** A developer is flagged when past the team's floor: median ÷ 2 for higher-is-better, median × 2 for lower-is-better. The scorecard uses fixed targets near the team median, so it stays well inside the floors.
+- **Cycle time** = merge − the earlier of *first commit (authored date)* and *MR created*, averaged over the MRs merged that month. One old MR breaks the month: 16 MRs at 4 d plus one at 341 d average 24 d. Opening the MR early does not help.
+- **Change failure rate** = my failures ÷ my releases. Failures are: a failed default-branch pipeline on my merge (retries count, CI infra failures count too), a default-branch commit or MR named *hotfix*, *rollback* or *revert* (also removed from my releases), and every move to the **Reopened** status – including a "Changes needed" hop from Code Review used only to reach On Hold.
+- **WIP tickets** = assigned to me, unresolved, and in an active sprint, with time logged, or in an active status. **Open MRs** and **open branches** count every project.
+- **Stale** = open with no activity for 3 calendar months. It is a separate column, shown next to WIP – it does not hide work, it exposes it.
+- **Revisions** = commits authored after the first reviewer comment. A "merge master in" commit counts too.
 
-If the user learns the real rules, update the thresholds.
+If a rule changes, update this list and the thresholds.
 
 ## Scope
 
-| Mode | Forge MRs/PRs, issues, Jira, branches | Backlog and OpenSpec |
-|---|---|---|
-| `/rot-check` inside a git repo | global | current repo only |
-| `/rot-check all`, outside a repo, or from the standup | global | current repo + every repo under `~/code/*` + registered OpenSpec stores |
+| Mode | Forge MRs/PRs, issues, Jira, branches | Backlog and OpenSpec | Scorecard |
+|---|---|---|---|
+| `/rot-check` inside a git repo | global | current repo only | no |
+| `/rot-check all`, outside a repo, or from the standup | global | current repo + every repo under `~/code/*` + registered OpenSpec stores | no |
+| `/rot-check daily` | global | current repo only | yes, first |
 
 ## Sources – use what is available
 
@@ -45,11 +49,19 @@ Hosts and the Jira site come from env vars (`GITLAB_HOST`, `JIRA_SITE`) – neve
 | Signal | Threshold | Suggested action |
 |---|---|---|
 | Open MR/PR, no update | > 7 d: nudge. > 14 d: rotting | Ping reviewers, merge, or close |
-| Draft MR/PR | > 14 d | Undraft or close |
-| Open MR/PR whose first commit is old | > 30 d | Warn: merging it spikes that month's cycle time. Merge anyway if it is right, but know it |
+| Draft MR/PR | > 14 d | Undraft or close. A Draft pipeline runs no tests and leaving Draft starts none: before merging, run the full pipeline |
+| Open MR/PR whose first commit is old | > 14 d | Say how many days it adds to this month's cycle-time average if merged today (age ÷ MRs merged this month + 1). Every day it waits adds a day. Merge what is ready now, or split off the ready part |
+| Parked MR/branch picked up again, or master merged into it | any | It is a new change: run the tests for the changed files, the IDE inspections, and open a page on the feature environment before merging |
 | My branch with no open MR/PR | last commit > 30 d | Delete (check for a closed MR/PR first) |
+| My branch, last commit 80–90 d ago | any | Turns stale in N days: delete it or open the MR now |
 | Jira: mine, In Progress status, no update | > 14 d | Move forward, or On Hold with a reason |
+| Jira: assigned to me, unresolved, no update 80–90 d | any | Turns stale in N days: close it, re-plan it, or hand it back |
+| Jira: assigned to me but not mine to do this sprint | any | Unassign (back to the epic owner or component default). Assignee means "I am doing it" |
+| Jira: Closed/Done with no resolution | any | Set the resolution |
 | Jira: I am Developer, someone else is assignee, not Done | any | Ask to clear the Developer field |
+| Default-branch commit or MR title of mine with *hotfix*, *rollback* or *revert* this month | any | Counted as a change failure. Fair if it was one; for a normal fix, use `fix:` and go through an MR |
+| Failed default-branch pipeline on my merge this month | any | Read the failed job: my change → fix it. CI infra (a service container did not start, runner error) → note it for the DevMetrics admin, it is not a change failure |
+| Jira: my ticket moved to Reopened this month | any | Real rework → fair. A hop to reach On Hold → avoid next time: leave it in Code Review, or use a transition that does not pass Reopened |
 | GitHub issue assigned to me, no update | > 30 d | Close, or comment with the next step |
 | Backlog item `Status: In progress`, no commit to the file | > 14 d | Finish it or set it back to Not started |
 | Backlog item `Not started` | file older than 90 d | Still wanted? Drop or reprioritise |
@@ -58,6 +70,35 @@ Hosts and the Jira site come from env vars (`GITLAB_HOST`, `JIRA_SITE`) – neve
 | OpenSpec change with all `tasks.md` boxes ticked, not archived | any | Archive (`/opsx:archive`) |
 
 ## Gather (run the sources in parallel)
+
+### Scorecard (`daily` only)
+
+Month to date (MTD), from the 1st of this month. Compare with these targets:
+
+| Metric | Target |
+|---|---|
+| Cycle time | ≤ 3 d |
+| Change failure rate | ≤ 10% |
+| WIP tickets | ≤ 4 |
+| Open MRs | ≤ 2 |
+| Open branches | ≤ 6 |
+| Stale branches + MRs + tickets | 0 |
+| Revisions per MR | ≤ 1 |
+
+- **Cycle time MTD.** My MRs merged this month, any project:
+
+  ```bash
+  glab api "merge_requests?scope=created_by_me&state=merged&updated_after=$(date +%Y-%m-01)T00:00:00Z&per_page=100" \
+    | jq -r --arg m "$(date +%Y-%m)" '.[] | select(.merged_at[:7] == $m) | [.project_id, .iid, .references.full, .created_at, .merged_at] | @tsv'
+  ```
+
+  Per MR: start = the earlier of `created_at` and the oldest commit (`.../merge_requests/<iid>/commits` → min `authored_date`); days = merged − start. Average them. Then the projection: add each open MR as if merged today and show the new average.
+- **Change failures MTD.** Releases ≈ my merges to the default branch + my direct pushes there. Failures:
+  - failed default-branch pipelines on my merge commits: `projects/<id>/pipelines?ref=<default>&status=failed&updated_after=<1st>`, match each `sha` to a commit authored by me (`git log -1 --format=%ae <sha>`); read the failed job's trace tail to tell my change from CI infra;
+  - my default-branch commits this month whose subject matches `hotfix|rollback|revert` (case-insensitive);
+  - Jira: `(assignee = currentUser() OR Developer = currentUser()) AND status CHANGED TO "Reopened" DURING (startOfMonth(), now())` – read the changelog: who moved it, and was it a hop to another status in the same minute.
+- **WIP / open MRs / open branches / stale:** the counts from the sections below.
+- **Revisions MTD (optional):** per merged MR, commits authored after the first non-author, non-bot note; count merge commits (`parent_ids | length > 1`) separately.
 
 ### GitLab
 
@@ -130,6 +171,9 @@ Atlassian MCP, `cloudId` = `$JIRA_SITE` (read it with `echo "$JIRA_SITE"`). Fiel
 
 - Idle: `assignee = currentUser() AND statusCategory = "In Progress" AND updated <= -14d ORDER BY updated ASC`
 - Developer leftovers: `Developer = currentUser() AND (assignee != currentUser() OR assignee is EMPTY) AND statusCategory != Done ORDER BY created ASC`
+- Turning stale: `assignee = currentUser() AND resolution = EMPTY AND updated <= -80d AND updated > -90d`
+- Assigned but not this sprint: `assignee = currentUser() AND resolution = EMPTY AND statusCategory = "To Do" AND (sprint not in openSprints() OR sprint is EMPTY)` – list the count, and name only those with time logged (they already count as WIP)
+- Done without resolution: `assignee = currentUser() AND statusCategory = Done AND resolution = EMPTY AND updated >= -90d`
 - On Hold, for info only: `assignee = currentUser() AND status = "On Hold"`
 
 ### Repos in scope (for backlog and OpenSpec)
@@ -175,6 +219,20 @@ Backlog and OpenSpec
 6 open MRs/PRs · 3 stale branches · 4 idle tickets · 2 backlog/spec items
 Sources: GitLab, GitHub, Jira, backlog (3 repos), OpenSpec (1 repo)
 ```
+
+### `daily`: scorecard first, chores last
+
+Put this block before the groups. Mark a value past its target with ⚠. Give each failure its cause so a disputed one can be raised, not hidden.
+
+```
+Scorecard – December to date
+Cycle time   2.1 d (target ≤ 3 d) · if !7679 merged today: 4.4 d ⚠
+Change fail  1/9 (11% ⚠, target ≤ 10%) · pipeline 120001 – CI infra (service container did not start)
+WIP tickets  6 ⚠ (≤ 4) · open MRs 3 ⚠ (≤ 2) · branches 7 ⚠ (≤ 6) · stale 0
+Revisions    0.8 (2 of 5 are merge-master commits)
+```
+
+End with **Today** – at most 5 chores, highest payoff first, each one line and one action, for example: "Merge !7679 (adds 2 d per day of waiting)", "Unassign 3 backlog tickets not in the sprint", "Delete 2 dead branches". If nothing is due: "Nothing due – keep MRs small and merge within a few days."
 
 When called from the standup, return only the top 3 items as a single `_Rotting:_` footer line (they are not for the posted text), for example:
 `_Rotting:_ !101 idle 85 d · !102 merge spikes cycle time · 8 tickets list me as Developer`
