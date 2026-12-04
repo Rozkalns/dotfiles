@@ -50,7 +50,7 @@ Hosts and the Jira site come from env vars (`GITLAB_HOST`, `JIRA_SITE`) – neve
 |---|---|---|
 | Open MR/PR, no update | > 7 d: nudge. > 14 d: rotting | Ping reviewers, merge, or close |
 | Draft MR/PR | > 14 d | Undraft or close. A Draft pipeline runs no tests and leaving Draft starts none: before merging, run the full pipeline |
-| Open MR/PR whose first commit is old | > 14 d | Say how many days it adds to this month's cycle-time average if merged today (age ÷ MRs merged this month + 1). Every day it waits adds a day. Merge what is ready now, or split off the ready part |
+| Open MR/PR whose first commit is old | > 14 d | Give its age in days: that is what it adds to the month's cycle-time total when it merges. Each day of waiting adds 1 d to that total; the effect on the average shrinks as more MRs merge. Merge what is ready now, or split off the ready part. Never hold it back to protect the number |
 | Parked MR/branch picked up again, or master merged into it | any | It is a new change: run the tests for the changed files, the IDE inspections, and open a page on the feature environment before merging |
 | My branch with no open MR/PR | last commit > 30 d | Delete (check for a closed MR/PR first) |
 | My branch, last commit 80–90 d ago | any | Turns stale in N days: delete it or open the MR now |
@@ -92,7 +92,9 @@ Month to date (MTD), from the 1st of this month. Compare with these targets:
     | jq -r --arg m "$(date +%Y-%m)" '.[] | select(.merged_at[:7] == $m) | [.project_id, .iid, .references.full, .created_at, .merged_at] | @tsv'
   ```
 
-  Per MR: start = the earlier of `created_at` and the oldest commit (`.../merge_requests/<iid>/commits` → min `authored_date`); days = merged − start. Average them. Then the projection: add each open MR as if merged today and show the new average.
+  Per MR: start = the earlier of `created_at` and the oldest commit (`.../merge_requests/<iid>/commits` → min `authored_date`); days = merged − start. Average them. Then the month outlook, in two numbers:
+  - **After the old MRs merge:** the average with each open MR older than 14 d added at its planned merge day (today if none is known).
+  - **MRs needed:** how many more MRs at my usual cycle time (u = median of last month's merged MRs, old ones left out) bring the month back under the target T: n = ⌈(S − T·k) ÷ (T − u)⌉, where S is the total days and k the number of MRs so far, both including the old MRs. If n is more than I usually merge in the rest of the month, say plainly that the month will miss the target, and that merging is still right.
 - **Change failures MTD.** Releases ≈ my merges to the default branch + my direct pushes there. Failures:
   - failed default-branch pipelines on my merge commits: `projects/<id>/pipelines?ref=<default>&status=failed&updated_after=<1st>`, match each `sha` to a commit authored by me (`git log -1 --format=%ae <sha>`); read the failed job's trace tail to tell my change from CI infra;
   - my default-branch commits this month whose subject matches `hotfix|rollback|revert` (case-insensitive);
@@ -222,11 +224,11 @@ Sources: GitLab, GitHub, Jira, backlog (3 repos), OpenSpec (1 repo)
 
 ### `daily`: scorecard first, chores last
 
-Put this block before the groups. Mark a value past its target with ⚠. Give each failure its cause so a disputed one can be raised, not hidden.
+Put this block before the groups. Mark a value past its target with ⚠. Show only the current value; what changed today goes under **Done today**, not into the table. Give each failure its cause so a disputed one can be raised, not hidden.
 
 ```
 Scorecard – December to date
-Cycle time   2.1 d (target ≤ 3 d) · if !7679 merged today: 4.4 d ⚠
+Cycle time   0.5 d (target ≤ 3 d) · after !7679 + web!420 merge Mon: 12.3 d ⚠ · needs 22 more MRs at 0.8 d – December will miss; merge anyway
 Change fail  1/9 (11% ⚠, target ≤ 10%) · pipeline 120001 – CI infra (service container did not start)
 WIP tickets  6 ⚠ (≤ 4) · open MRs 3 ⚠ (≤ 2) · branches 7 ⚠ (≤ 6) · stale 0
 Revisions    0.8 (2 of 5 are merge-master commits)
