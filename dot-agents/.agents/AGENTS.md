@@ -18,6 +18,7 @@ From the [Agile Manifesto](https://agilemanifesto.org/) with its [principles](ht
 
 ## Working agreement
 
+- **New work starts with grilling.** A new feature, a redesign or a new name: run `grilling` and `domain-modeling` first, over several rounds, and build nothing in the same turn. Decisions I already gave are settled: list them, never ask again.
 - **Name the deliverable in one sentence before starting** — the PR title, the file to be changed, or the command output expected. If you can't state it, you don't have the task yet: ask.
 - **Research before you edit.** Reading a file before editing it is already enforced by the tooling; grepping is not. Before changing a function's signature or behaviour, grep every caller — including Blade, string-based container resolution, `<livewire:>` tags, route action strings and config keys, all of which a PHP-only search misses.
 - **Smallest viable plan first**, stated before touching anything. Keep context narrow; prefer a targeted grep over a broad sweep.
