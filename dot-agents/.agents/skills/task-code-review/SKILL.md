@@ -64,9 +64,11 @@ Examples:
 
 1b. **Print the MR link first** — before any other tool call or text, so the operator can open the MR and review it themselves while the AI pass runs. Resolve it in one call and print it as the first line of the first message, with title and author:
    ```bash
-   glab mr view <MR_NUMBER> --output json | jq -r '"🔗 [!\(.iid) \(.title)](\(.web_url)) – \(.author.name)"'
+   glab mr view <MR_NUMBER> --output json | jq -r '"🔗 [!\(.iid) \(.title)](\(.web_url)) – \(.author.name) – \(.state)"'
    ```
    On a re-review, print it too — the link is for the human, not a one-time step.
+
+   **State not `opened`** (merged or closed) → say so on the next line and ask whether to review at all. A review of merged code can still be useful, but its findings go to the author directly or to a follow-up ticket, never to new threads on the MR.
 
 2. **Fetch MR branch to a named ref** — always do this first, regardless of cached files:
    ```bash
@@ -240,6 +242,7 @@ A review's value is a fresh, independent perspective. Steps 1–7 are done **wit
 
 **This gate runs after analysis (Steps 1–7) and before any posting. Do NOT fetch or read existing threads during Steps 1–7.** Local mode: no MR threads exist — skip this step.
 
+0. **Check the MR is still open** — `glab mr view <MR_NUMBER> --output json | jq -r .state`. A review takes time, and the MR can merge meanwhile (!8291 merged with two drafts staged on it). Not `opened` → stop posting; tell the operator and offer the author-directly or follow-up-ticket path. `/mr-threads` refuses new comments on a closed MR too, but say it here first.
 1. **Fetch existing threads** — only now pull prior reviewers' findings and author responses via `/mr-threads <MR_NUMBER>` (its `threads` view, including note bodies).
 2. **Classify each of my findings** against what's already there:
    - **Post** — genuinely new; not raised before.
@@ -337,6 +340,8 @@ When the operator approves posting, **default to staging the findings as a pendi
 - **The one published exception is housekeeping:** replying to and resolving *already-addressed prior threads* during a re-review (see the Re-Review Workflow). Those are direct actions, not part of the staged-draft batch — the author has already fixed them and they just need closing.
 
 Only publish new findings immediately when the operator explicitly asks for live comments.
+
+**Staged drafts are invisible until submitted, so remind the operator.** End the session with a line of its own: "⏳ N drafts on !<MR> are NOT submitted – open the MR and click Submit review." If a tracking todo or work list drives the review (e.g. a CR campaign todo), write the same pending line there, with the draft ids. A later run on the same MR (a re-review or the next campaign step) starts by checking `manage-mr-notes.py <MR> draft-list`: drafts still pending → say so before anything else.
 
 **Local mode:** Skip posting entirely — there's no MR. Present findings inline and suggest fixes directly. The review serves as a pre-push checklist.
 
