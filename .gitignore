@@ -1,6 +1,7 @@
 .DS_Store
 *.lock.json
 __pycache__
+.pytest_cache
 system/.custom
 system/.exports
 .env
