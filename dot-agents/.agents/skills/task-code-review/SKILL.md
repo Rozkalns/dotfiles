@@ -125,13 +125,13 @@ Cross-reference: does implementation match JIRA request? Unimplemented acceptanc
 
 ### Step 3.5: Show the Sequence Diagram
 
-**Always, in MR and local mode.** The operator reviews the MR by hand along this diagram while the AI pass runs, so show it early – in the chat, right after the MR link and the `--stat` – not only in the review file.
+**Always, in MR and local mode.** The operator reviews the MR by hand along this diagram while the AI pass runs. The terminal cannot render Mermaid, so the diagram lives in the review file and its rendered SVG – never print the Mermaid source in the chat.
 
 1. Draw a Mermaid `sequenceDiagram` of the runtime flow the diff adds or changes: entry point (route, RPC method, cron, queue consumer, UI action) → services → repositories / DB tables → external calls → response. Read the code to draw it – never draw from the MR description alone.
 2. Each arrow carries a `file:line` anchor (MR-branch line numbers). Mark new steps with `(new)` and changed ones with `(changed)`. Show error and early-return paths with `alt` / `opt` blocks – that is where flow bugs hide. Several flows (read path, write path) → one diagram each.
 3. Quote-free labels: no `;` (it ends the statement), no `#`; keep them short.
-4. Print it in the chat as a fenced `mermaid` block, then one line per arrow you are **not sure about** ("guessed: … – check `file:line`"). A diagram that looks certain but is wrong misleads the human review.
-5. Save it as `## Sequence Diagram` near the top of the review file (Step 7). Render it when `mmdc` exists (it lives under nvm, often not on the agent's PATH: `m=$(command -v mmdc || ls ~/.nvm/versions/node/*/bin/mmdc 2>/dev/null | tail -1)`): `$m -i <diagram>.mmd -o <CR folder>/mr-<project>-<N>.sequence.svg` and print the absolute path, so the operator can open it.
+4. Save it as `## Sequence Diagram` near the top of the review file (Step 7), followed by one line per arrow you are **not sure about** ("guessed: … – check `file:line`"). A diagram that looks certain but is wrong misleads the human review.
+5. Render it early – before the analysis – when `mmdc` exists (it lives under nvm, often not on the agent's PATH: `m=$(command -v mmdc || ls ~/.nvm/versions/node/*/bin/mmdc 2>/dev/null | tail -1)`): `$m -i <diagram>.mmd -o <CR folder>/mr-<project>-<N>.sequence.svg`. In the chat print only the absolute SVG path and the "guessed" lines, so the operator can open it.
 
 Trivial diffs (one file, no runtime flow – docs, config, a rename): say "no runtime flow to draw" instead.
 
