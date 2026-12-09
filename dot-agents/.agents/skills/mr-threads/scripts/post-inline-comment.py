@@ -45,7 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gitlab_refs import ALLOW_FLAG, find_autolink_refs, print_fix_hint, report  # noqa: E402
-from mr_state import ALLOW_CLOSED_FLAG, closed_mr_message, fetch_mr_state  # noqa: E402
+from mr_state import ALLOW_CLOSED_FLAG, closed_mr_message, fetch_mr_state, watch_for_draft_reminders  # noqa: E402
 
 MAX_LINE_SHIFT = 3
 
@@ -499,6 +499,7 @@ def main() -> int:
         if ok:
             print("   → Review in the GitLab UI, then Submit review (+ Request changes),")
             print(f"     or publish all headless: manage-mr-notes.py {mr_num} draft-publish")
+            watch_for_draft_reminders(mr_num)
     else:
         print(f"Posted {ok}/{ok + fail} comments" + (f" ({fail} failed)" if fail else ""))
     return 1 if fail else 0

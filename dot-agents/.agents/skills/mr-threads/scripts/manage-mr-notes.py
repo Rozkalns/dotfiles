@@ -76,7 +76,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gitlab_refs import ALLOW_FLAG, find_autolink_refs, print_fix_hint, report  # noqa: E402
-from mr_state import ALLOW_CLOSED_FLAG, closed_mr_message, fetch_mr_state  # noqa: E402
+from mr_state import ALLOW_CLOSED_FLAG, closed_mr_message, fetch_mr_state, watch_for_draft_reminders  # noqa: E402
 
 
 def has_autolink_refs(body: str) -> bool:
@@ -257,6 +257,7 @@ def cmd_reply(project: str, mr_num: str, discussion_id: str, body: str, draft: b
             f"✍️  Staged draft reply {resp.get('id')} on discussion {discussion_id} "
             f"(publish via draft-publish or the UI)"
         )
+        watch_for_draft_reminders(mr_num)
     else:
         print(f"✅ Replied to discussion {discussion_id} (note {resp.get('id')})")
     return 0
@@ -297,6 +298,7 @@ def cmd_create(project: str, mr_num: str, body: str, thread: bool = False, draft
         return 1
     if draft:
         print(f"✍️  Staged draft note {resp.get('id')} on MR !{mr_num} (publish via draft-publish or the UI)")
+        watch_for_draft_reminders(mr_num)
     elif thread:
         print(f"✅ Posted resolvable thread {resp.get('id')} on MR !{mr_num}")
     else:

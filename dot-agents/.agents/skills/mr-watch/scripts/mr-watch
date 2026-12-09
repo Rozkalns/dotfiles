@@ -139,14 +139,17 @@ discover() {
 
 # prints one normalized snapshot as JSON
 fetch_gitlab() {
-  local ref="$1" me="$2" proj iid enc mr ap notes rv
+  local ref="$1" me="$2" proj iid enc mr ap notes rv dr
   proj=${ref%!*}; iid=${ref##*!}
   enc=$(jq -rn --arg s "$proj" '$s|@uri')
   mr=$(glab api "projects/$enc/merge_requests/$iid") || return 1
   ap=$(glab api "projects/$enc/merge_requests/$iid/approvals") || return 1
   notes=$(glab api "projects/$enc/merge_requests/$iid/notes?per_page=100&sort=desc&order_by=created_at") || return 1
   rv=$(glab api "projects/$enc/merge_requests/$iid/reviewers") || return 1
-  jq -n --arg ref "$ref" --arg me "$me" --argjson mr "$mr" --argjson ap "$ap" --argjson notes "$notes" --argjson rv "$rv" '
+  # only my own drafts are visible; on a failed read the last count is kept (null here)
+  dr=$(glab api "projects/$enc/merge_requests/$iid/draft_notes" 2>/dev/null) || dr=null
+  jq -n --arg ref "$ref" --arg me "$me" --argjson mr "$mr" --argjson ap "$ap" --argjson notes "$notes" --argjson rv "$rv" \
+    --argjson dr "$dr" '
     def first: split(" ")[0];
     def is_bot: (.bot // false) or (.username | test("bot"; "i"));
     ($mr.state | if . == "opened" then "open" else . end) as $st
@@ -172,7 +175,8 @@ fetch_gitlab() {
                 | select(.author | is_bot | not) | {id: (.id | tostring), who: (.author.name | first)}],
         me_reviewer: any($mr.reviewers[]; .username == $me),
         # Submitting a review adds you as a reviewer too, so only "unreviewed" is a request waiting on you.
-        me_review_pending: any($rv[]; .user.username == $me and .state == "unreviewed")
+        me_review_pending: any($rv[]; .user.username == $me and .state == "unreviewed"),
+        drafts: (if $dr == null then null else ($dr | length) end)
       }'
 }
 
@@ -346,6 +350,14 @@ poll() {
                    | .value.label = (if (.key | repo) == $main then "‹\(.value.num)›"
                                      else "\(.value.repo_name) ‹\(.value.num)›" end))' <<<"$snaps")
 
+  # my unsubmitted drafts: a failed read keeps the last count; the reminder clock carries over
+  snaps=$(jq --argjson prev "$(jq '.mrs // {}' <<<"$STATE_JSON")" --argjson t "$(now)" '
+    with_entries(.key as $r | ($prev[$r] // {}) as $p
+      | .value.drafts = (.value.drafts // $p.drafts // 0)
+      | if .value.drafts > 0
+        then .value.drafts_since = ($p.drafts_since // $t) | .value.drafts_reminded_at = ($p.drafts_reminded_at // null)
+        else .value.drafts_since = null | .value.drafts_reminded_at = null end)' <<<"$snaps")
+
   EVENTS=$(jq -n --argjson prev "$(jq '.mrs // {}' <<<"$STATE_JSON")" --argjson cur "$snaps" \
     --argjson first "$first_run" --slurpfile c "$CONF" --argjson seeded "$(jq '.authors_seeded // []' <<<"$STATE_JSON")" '
     def names: if length == 1 then .[0] elif length == 2 then "\(.[0]) and \(.[1])"
@@ -374,7 +386,10 @@ poll() {
                    elif $cur[$rest[0]].ready then " \($cur[$rest[0]].label // ("‹" + ($rest[0] | split("[!#]"; null) | last) + "›")) is next and ready to merge."
                    else " Next in the chain is \($cur[$rest[0]].label // ("‹" + ($rest[0] | split("[!#]"; null) | last) + "›"))." end
                end) as $tail
-            | {type: "merged", text: "\($n.label) is merged.\($tail)"}
+            | (if ($n.drafts // 0) == 0 then ""
+               elif $n.drafts == 1 then " Your draft comment there was never submitted."
+               else " Your \($n.drafts) draft comments there were never submitted." end) as $drafts
+            | {type: "merged", text: "\($n.label) is merged.\($drafts)\($tail)"}
           elif $n.state != "open" then empty
           else
             (($n.approvers - $p.approvers) as $new
@@ -406,6 +421,34 @@ poll() {
                  | (if (map(.repo) | unique | length) > 1 then map("\(.repo) ‹\(.num)›") else map(.label) end) as $labels
                  | {type: "opened", n: length, who: .[0].who,
                     text: "\(.[0].who) opened \($count) new MRs, \($labels | names)."} end))')
+
+  # my unsubmitted draft comments, whatever the MR's role: at most one line per MR per poll.
+  # Merged or closed, approved or ready → said at once; otherwise after 30 min, then hourly.
+  local draft_events
+  draft_events=$(jq -n --argjson prev "$(jq '.mrs // {}' <<<"$STATE_JSON")" --argjson cur "$snaps" \
+    --argjson first "$first_run" --argjson t "$(now)" '
+    def comments($n): if $n == 1 then "your draft comment" else "your \($n) draft comments" end;
+    def are($n): if $n == 1 then "is" else "are" end;
+    def cap: (.[0:1] | ascii_upcase) + .[1:];
+    if $first then [] else
+      [ $cur | to_entries[] | .key as $ref | .value as $n | $prev[$ref] as $p
+        | select($p != null and $p.state == "open" and $n.drafts > 0)
+        | (if $n.state == "merged" and ($n.role != "review" and $n.role != "team") then
+             empty  # the merge sentence above already names the drafts
+           elif $n.state != "open" then
+             "\($n.label) was \($n.state) with \(comments($n.drafts)) not submitted."
+           elif $n.ready and ($p.ready | not) then
+             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) not submitted, and it is ready to merge."
+           elif (($n.approvers - $p.approvers) | length) > 0 then
+             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) not submitted, and it was just approved."
+           elif $t - $n.drafts_since >= 1800 and $t - ($n.drafts_reminded_at // 0) >= 3600 then
+             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) still not submitted."
+           else empty end) as $text
+        | {type: "drafts", ref: $ref, text: $text} ]
+    end')
+  EVENTS=$(jq --argjson d "$draft_events" '. + $d' <<<"$EVENTS")
+  snaps=$(jq --argjson d "$draft_events" --argjson t "$(now)" '
+    reduce $d[].ref as $r (.; .[$r].drafts_reminded_at = $t)' <<<"$snaps")
 
   # a forge that goes down or comes back is said once
   local f
@@ -449,6 +492,7 @@ catch_up_text() {
           elif .type == "review" then plural(.n; "review request"; "review requests")
           elif .type == "opened" then plural(.n; "new team MR"; "new team MRs")
           elif .type == "ready" then "\(.n) ready to merge"
+          elif .type == "drafts" then plural(.n; "reminder about unsubmitted drafts"; "reminders about unsubmitted drafts")
           else empty end)
     | if length == 0 then "" else "While you were away: " + join(", ") + "." end' <<<"$1"
 }

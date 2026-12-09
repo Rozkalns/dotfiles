@@ -87,7 +87,7 @@ The script anchors each comment to the MR diff at the current head SHA and retri
 
 **An inline comment can anchor to any line of any file the diff touches** — unchanged context lines included, and lines outside every hunk included. A context line exists on both sides of the diff, so GitLab needs `old_line` *and* `new_line` to derive its `line_code`; the fallback ladder sends that shape automatically. What cannot be anchored is a line in a file **absent from the diff** — no position shape resolves there, so make that point in a general thread instead (`create --thread`).
 
-Both commands **stage drafts**. Tell the user where they landed: submit from the GitLab UI ("Submit review", optionally "Request changes") or publish headless with `draft-publish`.
+Both commands **stage drafts**. Tell the user where they landed: submit from the GitLab UI ("Submit review", optionally "Request changes") or publish headless with `draft-publish`. When `mr-watch` is installed, staging also runs `mr-watch add` on the MR, so it speaks a reminder while the drafts stay unsubmitted.
 
 ### Code suggestions (the "Apply suggestion" button)
 

@@ -1,6 +1,6 @@
 ---
 name: mr-watch
-description: "Spoken updates on GitLab merge requests and GitHub pull requests: approvals, ready to merge, merged (with the next MR in a hand-set merge order), failed pipelines, new comments and review requests, said aloud with macOS `say` by a LaunchAgent. Use when the user types /mr-watch, asks to turn the MR watcher on or off, mute it ('quiet for an hour'), watch or stop watching an MR or PR, set a merge order or chain ('merge order: !7360 → !7327'), asks what's up with their MRs, or wants to change the voice."
+description: "Spoken updates on GitLab merge requests and GitHub pull requests: approvals, ready to merge, merged (with the next MR in a hand-set merge order), failed pipelines, new comments, review requests and the user's own unsubmitted draft comments, said aloud with macOS `say` by a LaunchAgent. Use when the user types /mr-watch, asks to turn the MR watcher on or off, mute it ('quiet for an hour'), watch or stop watching an MR or PR, set a merge order or chain ('merge order: !7360 → !7327'), asks what's up with their MRs, or wants to change the voice."
 ---
 
 # mr-watch
@@ -40,6 +40,15 @@ Every forge in `forges` whose CLI (`glab`, `gh`) is logged in. The forges are de
 - extra MRs and chains added with the CLI.
 
 A merged extra MR leaves the list. A chain leaves the list when all of its MRs are merged.
+
+## Unsubmitted draft comments (GitLab)
+
+Draft review comments stay invisible until the user submits the review. On every watched GitLab MR, mr-watch counts the user's own drafts and says, at most once per MR per poll:
+
+- right away when the MR is approved, becomes ready to merge, or is merged or closed while drafts are pending ("8291 is merged. Your 2 draft comments there were never submitted.");
+- otherwise 30 minutes after the drafts first appear, then once an hour until they are submitted or deleted.
+
+`/mr-threads` runs `mr-watch add` after it stages drafts, so the MR is watched even when the user is not its reviewer. GitHub pending reviews are not counted.
 
 Settings the CLI doesn't change (`speak_hours`, `interval_minutes`, `forges`, `own_open_mrs`, `review_requests`, `authors`) live in `~/.config/mr-watch/config.json`. Edit them with `jq` when the user asks. They take effect on the next tick.
 

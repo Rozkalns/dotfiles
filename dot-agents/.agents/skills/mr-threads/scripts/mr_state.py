@@ -6,6 +6,7 @@ Replies to existing threads stay allowed: closing them out after a merge is norm
 """
 
 import json
+import shutil
 import subprocess
 
 ALLOW_CLOSED_FLAG = "--allow-closed"
@@ -33,3 +34,16 @@ def fetch_mr_state(project: str, mr_num: str) -> str | None:
         return json.loads(result.stdout).get("state")
     except json.JSONDecodeError:
         return None
+
+
+def watch_for_draft_reminders(mr_num: str) -> None:
+    """Ask mr-watch, when installed, to watch the MR: it says when staged drafts stay unsubmitted.
+
+    Without it, an MR where you are not the reviewer is not watched at all. Runs in the
+    repo's checkout, so `!N` resolves against its `origin`.
+    """
+    if not shutil.which("mr-watch"):
+        return
+    result = subprocess.run(["mr-watch", "add", f"!{mr_num}"], capture_output=True, text=True, check=False)
+    if result.returncode == 0:
+        print(f"   🔔 mr-watch will remind you while the drafts on !{mr_num} are not submitted.")
