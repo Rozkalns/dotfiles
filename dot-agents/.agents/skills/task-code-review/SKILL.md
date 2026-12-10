@@ -27,7 +27,7 @@ Locate these files via Glob: `**/skills/work-items/references/conventions.md` an
 
 ### Project overlay
 
-Project-specific rules stay out of this skill (it lives in public dotfiles). Derive the repo name from the `origin` remote (`git remote get-url origin | sed -E 's#.*[:/]##; s/\.git$//'`) and read `~/.config/task-code-review/<repo>.md` if it exists. The overlay adds to `references/coding-standards-checklist.md` and wins where they disagree: project checklist and key docs, ticket key format and branch naming, deprecated folders, AI-disclosure policy link, framework exceptions (for example a cache that makes per-row reads cheap). No overlay → the generic checklist plus the repo's own `AGENTS.md` / `CLAUDE.md` / `CONTRIBUTING.md`.
+Project-specific rules stay out of this skill (it lives in public dotfiles). Derive the repo name from the `origin` remote (`git remote get-url origin | sed -E 's#.*[:/]##; s/\.git$//'`) and read `~/.config/task-code-review/<repo>.md` if it exists. The overlay adds to `references/coding-standards-checklist.md` and wins where they disagree: project checklist and key docs, ticket key format and branch naming, deprecated folders, AI-disclosure policy link, the AI review bot and how to handle its threads, framework exceptions (for example a cache that makes per-row reads cheap). No overlay → the generic checklist plus the repo's own `AGENTS.md` / `CLAUDE.md` / `CONTRIBUTING.md`.
 
 ## Argument Parsing
 
@@ -384,6 +384,7 @@ When the user is the *author* responding to reviewer comments — not reviewing 
 1. List unresolved reviewer threads with their discussion IDs: invoke `/mr-threads <MR_NUMBER>` and use its `threads --unresolved` view.
 2. For each thread, help draft a reply grounded in the code and JIRA context.
 3. Post the reply and resolve through `/mr-threads` — it enforces per-comment approval and preserves the conversation trail (`reply <DISCUSSION_ID>`, then `resolve <DISCUSSION_ID>`).
+4. **Threads from an AI review bot follow the bot's rules, not a person's.** No reviewer will come back to resolve them, and the bot may read your reply, your resolve or a 👍/👎 as a rating of its finding. If the overlay names the project's review bot, follow its rules for that bot's threads, and read its docs instead of guessing or reading its code. No overlay entry → ask the user before you resolve a bot thread.
 
 When walking back a stance already posted, reply-and-resolve rather than editing the note in place — see mr-threads' "Revising a posted stance".
 
