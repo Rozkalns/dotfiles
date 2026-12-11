@@ -217,7 +217,7 @@ Invoke the `backlog` skill for any that qualify. If nothing qualifies, state tha
 
 1. Validate against MR description or context.md (goals match implementation?)
 2. Count findings per category, highlight critical issues with file:line references
-3. Merge recommendation: ⚠️ "Do not merge" / ✅ "Approved" / 💭 "Consider changes"
+3. Merge recommendation: ⚠️ "Do not merge" / ✅ "Approved" / 💭 "Consider changes". It decides the GitLab submit option the operator is told to pick (see *Recommend the submit option* below).
 4. **Archive the previous pass, then save.** Never write over an existing review — the earlier pass is the record of what the author was asked to change.
 
    **Archive first** — always via the script, which finds the next free `.vN`, never reuses one, and handles the lazy migration off the legacy unversioned name. It is a no-op on a first review, so it is safe to run unconditionally:
@@ -341,7 +341,19 @@ When the operator approves posting, **default to staging the findings as a pendi
 
 Only publish new findings immediately when the operator explicitly asks for live comments.
 
-**Staged drafts are invisible until submitted, so remind the operator.** End the session with a line of its own: "⏳ N drafts on !<MR> are NOT submitted – open the MR and click Submit review." If a tracking todo or work list drives the review (e.g. a CR campaign todo), write the same pending line there, with the draft ids. A later run on the same MR (a re-review or the next campaign step) starts by checking `manage-mr-notes.py <MR> draft-list`: drafts still pending → say so before anything else.
+**Staged drafts are invisible until submitted, so remind the operator.** End the session with a line of its own: "⏳ N drafts on !<MR> are NOT submitted – open the MR, click Submit review and pick **<option>**: <one-line reason>."
+
+**Recommend the submit option** – never list Comment / Approve / Request changes without saying which one. Pick from the Step 7 recommendation and the posted text:
+
+| Pick | When |
+|---|---|
+| **Request changes** (⚠️) | A finding must be fixed before merge: a 🔴, or anything the comment itself calls blocking |
+| **Comment** (💭) | Asks the author should handle *in this MR* but that don't block, or open questions. Approve after the reply. Default when in doubt |
+| **Approve** (✅) | Nothing left to act on in this MR: only 🟢 nits the author may skip, praise, or asks already tracked elsewhere |
+
+- **The verdict must match the words.** If the comment says "not blocking", don't recommend Request changes. If it asks for changes in this MR, don't recommend Approve. When they disagree, propose fixing the text first.
+- **An approval is a promise to the other approvers**, not just feedback to the author: with open in-MR asks, it reads as "fine as it is", and the MR can merge before the author reads the thread.
+- Name the one condition that would flip the pick (for example "if X must land before merge, Request changes instead"). If a tracking todo or work list drives the review (e.g. a CR campaign todo), write the same pending line there, with the draft ids. A later run on the same MR (a re-review or the next campaign step) starts by checking `manage-mr-notes.py <MR> draft-list`: drafts still pending → say so before anything else.
 
 **Local mode:** Skip posting entirely — there's no MR. Present findings inline and suggest fixes directly. The review serves as a pre-push checklist.
 
