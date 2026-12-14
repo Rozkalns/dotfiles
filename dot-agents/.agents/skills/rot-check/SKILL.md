@@ -125,7 +125,7 @@ glab api "merge_requests?scope=created_by_me&state=all&updated_after=$(date -v-7
   | jq -rs 'add | .[] | [.project_id, .source_branch, .state] | @tsv'
 ```
 
-Join the two on project + branch. Keep pushes older than 30 days, skip `main`/`master`, and drop branches whose MR is `merged` (usually deleted on merge) or `opened` (already covered above). Only the rest – no MR, or a closed MR – need a call each to check the branch still exists: `glab api "projects/<id>/repository/branches/<url-encoded ref>" 2>/dev/null | jq -e '.name' >/dev/null`. A 404 still prints an error body, so test for `.name`, not for non-empty output (a first run listed 18 deleted branches as alive this way). Measured 2026-11-27: 143 old pushes → 20 calls.
+Join the two on project + branch. Keep pushes older than 30 days, skip `main`/`master` and `deploy/*` (shared CI branches: `CI_JOB_TOKEN` pushes as whoever merged, so they show up as mine), and drop branches whose MR is `merged` (usually deleted on merge) or `opened` (already covered above). Only the rest – no MR, or a closed MR – need a call each to check the branch still exists: `glab api "projects/<id>/repository/branches/<url-encoded ref>" 2>/dev/null | jq -e '.name' >/dev/null`. A 404 still prints an error body, so test for `.name`, not for non-empty output (a first run listed 18 deleted branches as alive this way). Measured 2026-11-27: 143 old pushes → 20 calls.
 
 ### GitHub
 
