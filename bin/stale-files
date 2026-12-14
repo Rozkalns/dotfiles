@@ -4,6 +4,7 @@
 Usage: stale-files           10 biggest stale items, duplicates, older versions, totals
        stale-files --all     the same, without shortening the lists
        stale-files --pick    tick items in fzf, confirm, then move them to the Trash
+                             Space opens and closes Quick Look for the current item (videos: 9 frames)
        stale-files --pick --all    pick from everything, not only the 10 biggest stale items
 
 Stale means not opened and not changed for longer than the limit of its folder.
@@ -18,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -26,6 +28,33 @@ LIMITS = HOME / ".local/share/stale-files/limits"
 TOP = 10
 # "name-2", "name (1)", "name 2", but not a date such as 2026-02-21
 VERSION = re.compile(r"(?<!\d{4}-\d{2})(-\d{1,2}| \(\d{1,2}\)| \d)$")
+
+# Quick Look on/off for "$1". QL_DIR/state holds the pid and path of the open preview.
+# qlmanage crashes on videos, so those show 9 frames, or one frame without ffmpeg.
+PREVIEW = """
+{ read -r pid; read -r shown; } < "$QL_DIR/state"
+case "$(ps -p "${pid:-0}" -o comm= 2>/dev/null)" in
+  *qlmanage) kill "$pid"; : > "$QL_DIR/state"; [ "$shown" = "$1" ] && exit 0 ;;
+esac
+[ -n "$1" ] || exit 0
+view=$1
+case "$(printf '%s' "${1##*.}" | tr A-Z a-z)" in mov|mp4|m4v|mkv|avi|webm)
+  work=$(mktemp -d "$QL_DIR/video.XXXXXX"); view="$work/${1##*/}.png"
+  seconds=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null)
+  if [ -n "$seconds" ]; then
+    for n in 1 2 3 4 5 6 7 8 9; do
+      at=$(awk -v s="$seconds" -v n="$n" 'BEGIN { printf "%.2f", s * (n - 0.5) / 9 }')
+      ffmpeg -v error -nostdin -ss "$at" -i "$1" -frames:v 1 -vf scale=640:-2 \\
+        "$work/frame-$n.jpg" 2>/dev/null &
+    done
+    wait
+    ffmpeg -v error -nostdin -i "$work/frame-%d.jpg" -vf tile=3x3 -frames:v 1 "$view" 2>/dev/null
+  fi
+  [ -s "$view" ] || /usr/bin/qlmanage -t -s 1600 -o "$work" "$1" >/dev/null 2>&1 ;;
+esac
+/usr/bin/qlmanage -p "$view" </dev/null >/dev/null 2>&1 &
+printf '%s\\n%s\\n' "$!" "$1" > "$QL_DIR/state"
+"""
 
 
 def short(path):
@@ -203,16 +232,22 @@ def pick(sections):
     if not choices:
         print("Nothing to pick")
         return 0
-    lines = [f"{n}\t{human(s):>9}  {short(p)}  ({r})" for n, (s, p, r) in enumerate(choices)]
-    try:
-        chosen = subprocess.run(
-            ["fzf", "--multi", "--reverse", "--no-sort", "--delimiter=\t", "--with-nth=2",
-             "--prompt=trash> ", "--bind=enter:accept-non-empty",
-             "--header=Tab = tick/untick, Enter = done, Esc = quit"],
-            input="\n".join(lines), stdout=subprocess.PIPE, text=True,
-        ).stdout.splitlines()
-    except FileNotFoundError:
-        sys.exit("--pick needs fzf: brew install fzf")
+    lines = [f"{n}\t{p}\t{human(s):>9}  {short(p)}  ({r})" for n, (s, p, r) in enumerate(choices)]
+    with tempfile.TemporaryDirectory(prefix="stale-files-") as folder:
+        Path(folder, "state").touch()
+        env = {**os.environ, "QL_DIR": folder, "QL_TOGGLE": PREVIEW}
+        try:
+            chosen = subprocess.run(
+                ["fzf", "--multi", "--reverse", "--no-sort", "--delimiter=\t", "--with-nth=3",
+                 "--prompt=trash> ", "--bind=enter:accept-non-empty",
+                 "--bind=space:execute-silent:sh -c \"$QL_TOGGLE\" sh {2}",
+                 "--header=Space = Quick Look, Tab = tick/untick, Enter = done, Esc = quit"],
+                input="\n".join(lines), stdout=subprocess.PIPE, text=True, env=env,
+            ).stdout.splitlines()
+        except FileNotFoundError:
+            sys.exit("--pick needs fzf: brew install fzf")
+        finally:
+            subprocess.run(["sh", "-c", PREVIEW, "sh", ""], env=env)  # close an open preview
     picked = [choices[int(line.split("\t")[0])] for line in chosen]
     if not picked:
         print("Nothing picked")

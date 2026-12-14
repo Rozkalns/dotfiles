@@ -20,7 +20,8 @@ brew "tig"
 brew "btop"
 brew "topgrade"  # Universal package updater
 
-# Document conversion
+# Document and media conversion
+brew "ffmpeg"  # bin/stale-files uses it for video previews
 brew "pandoc"
 
 # Development tools
