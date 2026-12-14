@@ -36,7 +36,7 @@ init_config() {
     speak_hours: {days: "1-5", from: "08:00", to: "19:00"},
     interval_minutes: 3,
     forges: $ARGS.positional,
-    watch: {own_open_mrs: true, review_requests: true, authors: {}, mrs: [], chains: [], ignore: []}
+    watch: {own_open_mrs: true, review_requests: true, commented_mrs: true, authors: {}, mrs: [], chains: [], ignore: []}
   }' "${forges[@]}" >"$CONF"
 }
 
@@ -120,7 +120,18 @@ discover() {
       for a in $(conf '.watch.authors.gitlab // [] | .[]'); do
         out=$(glab api "merge_requests?author_username=$a&state=opened&scope=all&per_page=100") || return 1
         jq -r '.[] | select(.draft|not) | "\(.references.full)\tteam"' <<<"$out"
-      done ;;
+      done
+      # open MRs I commented on in the last 14 days, so drafts left there get a reminder
+      if [[ $(conf '.watch.commented_mrs // true') == true ]]; then
+        local ev pid iids
+        ev=$(glab api --paginate "events?action=commented&after=$(date -v-14d +%F)&per_page=100") || return 1
+        while IFS=$'\t' read -r pid iids; do
+          [[ -z $pid ]] && continue
+          out=$(glab api "projects/$pid/merge_requests?state=opened&per_page=100&$iids") || return 1
+          jq -r '.[] | "\(.references.full)\tcommented"' <<<"$out"
+        done < <(jq -rs 'add | map(select(.note.noteable_type == "MergeRequest") | {p: .project_id, i: .note.noteable_iid})
+                         | unique | group_by(.p)[] | "\(.[0].p)\t\(map("iids[]=\(.i)") | join("&"))"' <<<"$ev")
+      fi ;;
     github)
       if [[ $(conf .watch.own_open_mrs) == true ]]; then
         out=$(gh search prs --author=@me --state=open --limit 100 --json repository,number,isDraft) || return 1
@@ -300,8 +311,10 @@ poll() {
     fi
     while IFS=$'\t' read -r ref role; do
       [[ -z $ref ]] && continue
-      # own beats review beats team
-      roles=$(jq --arg r "$ref" --arg role "$role" '.[$r] = (if .[$r] == "own" or .[$r] == "review" and $role == "team" then .[$r] else $role end)' <<<"$roles")
+      # own beats review beats team beats commented
+      roles=$(jq --arg r "$ref" --arg role "$role" '
+        def rank: if . == null then 9 else {own: 0, review: 1, team: 2, commented: 3}[.] // 4 end;
+        .[$r] = (if (.[$r] | rank) <= ($role | rank) then .[$r] else $role end)' <<<"$roles")
     done <<<"$found"
   done
 
@@ -309,7 +322,7 @@ poll() {
   roles=$(jq --slurpfile c "$CONF" --argjson s "$STATE_JSON" '
     . as $r
     | ($c[0].watch.mrs + ($c[0].watch.chains | add // [])) as $extra
-    | reduce $extra[] as $x ($r; .[$x] //= "extra")
+    | reduce $extra[] as $x ($r; .[$x] = (if .[$x] == null or .[$x] == "commented" then "extra" else .[$x] end))
     | reduce (($s.mrs // {}) | to_entries[] | select(.value.state == "open")) as $e (.; .[$e.key] //= ($e.value.role // "extra"))
     | reduce $c[0].watch.ignore[] as $i (.; del(.[$i]))' <<<"$roles")
 
@@ -376,7 +389,7 @@ poll() {
                    and ($seeded | index([$n.author]) != null))
             | {type: "opened", who: $n.author_name, label: $n.label, repo: $n.repo_name, num: $n.num,
                text: "\($n.author_name) opened a new MR, \($n.label)."}
-          elif $p == null then empty
+          elif $n.role == "commented" or $p == null then empty  # commented: only the draft reminder below
           elif $p.state == "open" and $n.state == "merged" then
             ([$chains[] | select(index([$ref]) != null)] | first // null) as $ch
             | (if $ch == null then ""
@@ -433,7 +446,7 @@ poll() {
     if $first then [] else
       [ $cur | to_entries[] | .key as $ref | .value as $n | $prev[$ref] as $p
         | select($p != null and $p.state == "open" and $n.drafts > 0)
-        | (if $n.state == "merged" and ($n.role != "review" and $n.role != "team") then
+        | (if $n.state == "merged" and ($n.role == "own" or $n.role == "extra") then
              empty  # the merge sentence above already names the drafts
            elif $n.state != "open" then
              "\($n.label) was \($n.state) with \(comments($n.drafts)) not submitted."
