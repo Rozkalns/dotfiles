@@ -37,6 +37,7 @@ Every forge in `forges` whose CLI (`glab`, `gh`) is logged in. The forges are de
 - the user's own open, non-draft MRs;
 - MRs where the user is a reviewer;
 - open, non-draft MRs by the teammates in `watch.authors` (`{"gitlab": ["username", …], "github": [...]}`). Only the new MR is said ("Anna opened a new MR, 7412."), nothing after it. If the author adds the user as a reviewer, it becomes a normal review request. A newly added author's MRs that are already open are not announced;
+- open GitLab MRs the user commented on in the last 14 days, so drafts left there get a reminder. Only the draft reminder is said for these (`commented_mrs`, on by default);
 - extra MRs and chains added with the CLI.
 
 A merged extra MR leaves the list. A chain leaves the list when all of its MRs are merged.
@@ -48,9 +49,9 @@ Draft review comments stay invisible until the user submits the review. On every
 - right away when the MR is approved, becomes ready to merge, or is merged or closed while drafts are pending ("8291 is merged. Your 2 draft comments there were never submitted.");
 - otherwise 30 minutes after the drafts first appear, then once an hour until they are submitted or deleted.
 
-`/mr-threads` runs `mr-watch add` after it stages drafts, so the MR is watched even when the user is not its reviewer. GitHub pending reviews are not counted.
+An MR where the user has only drafts and no posted comment is not found: GitLab lists drafts one MR at a time. `/mr-threads` runs `mr-watch add` after it stages drafts to cover that. GitHub pending reviews are not counted.
 
-Settings the CLI doesn't change (`speak_hours`, `interval_minutes`, `forges`, `own_open_mrs`, `review_requests`, `authors`) live in `~/.config/mr-watch/config.json`. Edit them with `jq` when the user asks. They take effect on the next tick.
+Settings the CLI doesn't change (`speak_hours`, `interval_minutes`, `forges`, `own_open_mrs`, `review_requests`, `commented_mrs`, `authors`) live in `~/.config/mr-watch/config.json`. Edit them with `jq` when the user asks. They take effect on the next tick.
 
 ## Voice
 
