@@ -177,8 +177,16 @@ for i in "${!NAMES[@]}"; do
         changed=$(git -C "$dir" diff --name-only "$before" "$after" -- composer.lock package-lock.json)
     fi
 
+    # A package of ours ignores its composer.lock, so `composer install` would keep old
+    # versions. Re-resolve it instead, and only when its composer.json moved.
+    composer_cmd=install
+    if [ -f "$dir/composer.json" ] && ! git -C "$dir" ls-files --error-unmatch composer.lock >/dev/null 2>&1; then
+        composer_cmd=update
+        [ "$before" != "$after" ] && changed="$changed $(git -C "$dir" diff --name-only "$before" "$after" -- composer.json | sed 's/json/lock/')"
+    fi
+
     composer_drift=0
-    if [ -f "$dir/composer.lock" ]; then
+    if [ "$composer_cmd" = install ] && [ -f "$dir/composer.lock" ]; then
         composer_drift=$(cd "$dir" && COMPOSER_NO_INTERACTION=1 composer install --dry-run --no-scripts 2>&1 \
             | grep -cE '^[[:space:]]+- (Upgrading|Downgrading|Installing|Removing)')
     fi
@@ -199,8 +207,8 @@ for i in "${!NAMES[@]}"; do
     did=""
     if [ -f "$dir/composer.json" ] && { [ $FORCE_INSTALL -eq 1 ] || [ "$composer_drift" -gt 0 ] || printf '%s' "$changed" | grep -q 'composer.lock'; }; then
         [ "$composer_drift" -gt 0 ] && echo "vendor/ differs from composer.lock ($composer_drift package(s))"
-        echo "composer install..."
-        (cd "$dir" && composer install --no-interaction 2>&1 | tail -4 | sed 's/^/    /')
+        echo "composer $composer_cmd..."
+        (cd "$dir" && composer "$composer_cmd" --no-interaction 2>&1 | tail -4 | sed 's/^/    /')
         did="$did composer"
     fi
     if [ -f "$dir/package-lock.json" ] && { [ $FORCE_INSTALL -eq 1 ] || [ "$npm_drift" -gt 0 ] || printf '%s' "$changed" | grep -q 'package-lock.json'; }; then
