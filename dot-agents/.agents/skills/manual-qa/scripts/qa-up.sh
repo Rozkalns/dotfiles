@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Serves the current git worktree on its own https .test site (Laravel Herd) with a fresh
-# SQLite database and demo data, for manual QA. The shell version of kartites' `qa:up`, for
+# SQLite database and demo data, for manual QA. The shell version of an app's own `qa:up`, for
 # apps without their own `composer qa:up`.
 #
 # Run it from the worktree root:  ~/.claude/skills/manual-qa/scripts/qa-up.sh

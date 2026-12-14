@@ -113,7 +113,7 @@ Where the file goes:
 - `QA_FILE_DIR` blank: `QA.md` in the worktree root. Check that the repo git-ignores it.
 - `QA_FILE_DIR` set: `<QA_FILE_DIR>/<YYYY-MM-DD> <name>.md`, where the date is the day the first
   QA round starts and `<name>` is the ticket key, else `<app>-<change>` (for example
-  `2026-11-23 kartites-editor-heading-toggles.md`). The date puts the folder in test order, oldest
+  `2026-11-23 webshop-editor-heading-toggles.md`). The date puts the folder in test order, oldest
   first. Create the folder if it is missing. The file is outside the repo, so it needs no
   git-ignore. Give the user the full path.
 - **If the folder is in an Obsidian vault, also give an Obsidian link.** The folder is in a vault
@@ -122,7 +122,7 @@ Where the file goes:
   inside the vault, without `.md`, URL-encoded (`/` → `%2F`, space → `%20`). Write it as a markdown
   link, never as a bare URL: Ghostty and similar terminals do not make a bare `obsidian://` URL
   clickable, but a markdown link becomes a real hyperlink. Example:
-  `[Open the QA file in Obsidian](obsidian://open?vault=PersonalVault&file=QA%2F2026-11-23%20kartites-editor-heading-toggles)`.
+  `[Open the QA file in Obsidian](obsidian://open?vault=PersonalVault&file=QA%2F2026-11-23%20webshop-editor-heading-toggles)`.
 - Before creating one, look for `* <name>.md` in the folder (and the old undated `<name>.md`). If
   it exists, it is an earlier round of the same change: update it, keep its date, do not overwrite
   it.
