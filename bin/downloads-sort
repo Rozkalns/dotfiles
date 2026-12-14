@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Sort old items from ~/Downloads, or another folder, into buckets by file name.
+
+Usage: downloads-sort              preview, moves nothing
+       downloads-sort --apply      move the items
+       downloads-sort --ask        show a dialog, then move (for a Shortcut)
+       downloads-sort --undo       put back the last sort
+       downloads-sort --days N     change the age limit (default 7)
+       downloads-sort ~/Desktop    sort another folder; works with every option but --undo
+
+Rules: ~/.local/share/downloads-sort/rules, one "folder = regex" per line.
+The first match wins. Folders are inside ~/Documents unless they start with ~/.
+The folder "-" leaves the item where it is. No match goes to Unsorted.
+Never deletes and never overwrites. Each sort writes an undo log next to the rules.
+"""
+import argparse
+import datetime as dt
+import os
+import re
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+HOME = Path.home()
+DOWNLOADS = HOME / "Downloads"
+DOCUMENTS = HOME / "Documents"
+DATA = HOME / ".local/share/downloads-sort"
+RULES = DATA / "rules"
+SKIP = re.compile(r"^\.|\.(crdownload|download|part|partial)$", re.I)
+
+
+def nfc(text):
+    return unicodedata.normalize("NFC", text)
+
+
+def short(path):
+    return str(path).replace(str(HOME), "~", 1)
+
+
+def load_rules():
+    if not RULES.exists():
+        sys.exit(f"No rules file: {short(RULES)}")
+    rules = []
+    for number, line in enumerate(RULES.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        folder, separator, pattern = line.partition(" = ")
+        try:
+            if not separator or not pattern.strip():
+                raise ValueError('expected "folder = regex"')
+            rules.append((folder.strip(), re.compile(nfc(pattern.strip()), re.I)))
+        except (ValueError, re.error) as error:
+            sys.exit(f"{short(RULES)}:{number}: {error}")
+    return rules
+
+
+def classify(name, rules):
+    return next((f for f, pattern in rules if pattern.search(nfc(name))), "Unsorted")
+
+
+def target(folder):
+    return Path(folder).expanduser() if folder.startswith("~/") else DOCUMENTS / folder
+
+
+def last_touched(path):
+    """The later of Date Added and modified time."""
+    info = path.lstat()
+    raw = subprocess.run(
+        ["/usr/bin/mdls", "-raw", "-name", "kMDItemDateAdded", str(path)],
+        capture_output=True, text=True,
+    ).stdout.strip()
+    try:
+        added = dt.datetime.strptime(raw, "%Y-%m-%d %H:%M:%S %z").timestamp()
+    except ValueError:  # not indexed by Spotlight
+        added = info.st_ctime
+    return max(added, info.st_mtime)
+
+
+def check_source(source, rules):
+    if not source.is_dir():
+        sys.exit(f"Not a folder: {short(source)}")
+    for folder in {f for f, _ in rules if f != "-"} | {"Unsorted"}:
+        if source in target(folder).resolve().parents:
+            sys.exit(f"Cannot sort {short(source)}: it contains the bucket {folder}")
+
+
+def list_items(source):
+    try:
+        return sorted(source.iterdir())
+    except PermissionError:
+        sys.exit(
+            f"macOS blocks access to {short(source)}. Allow it for this app in "
+            "System Settings > Privacy & Security > Files & Folders"
+        )
+
+
+def make_plan(source, days):
+    rules = load_rules()
+    check_source(source, rules)
+    limit = dt.datetime.now().timestamp() - days * 86400
+    moves, kept, recent = [], [], 0
+    for path in list_items(source):
+        if SKIP.search(path.name):
+            continue
+        if last_touched(path) >= limit:
+            recent += 1
+            continue
+        folder = classify(path.name, rules)
+        destination = target(folder) / path.name
+        if folder == "-":
+            kept.append((path, "rule"))
+        elif os.path.lexists(destination):
+            kept.append((path, f"already in {folder}"))
+        else:
+            moves.append((folder, path, destination))
+    return sorted(moves), kept, recent
+
+
+def show(moves, kept, recent, days):
+    previous = None
+    for folder, path, _ in moves:
+        if folder != previous:
+            print(f"\n{folder}")
+            previous = folder
+        print(f"  {path.name}")
+    if kept:
+        print("\nNot moved, check by hand")
+        for path, reason in kept:
+            print(f"  {path.name}  ({reason})")
+    print(f"\n{len(moves)} to move, {len(kept)} to check, {recent} newer than {days} days")
+
+
+def ask(source, moves, kept):
+    counts = {}
+    for folder, _, _ in moves:
+        counts[folder] = counts.get(folder, 0) + 1
+    text = "\n".join(f"{count}  {folder}" for folder, count in counts.items())
+    if kept:
+        text += f"\n\n{len(kept)} not moved, check by hand"
+    script = (
+        "on run argv\n"
+        'display dialog (item 1 of argv) with title (item 2 of argv) '
+        'buttons {"Cancel", "Move"} default button "Move" cancel button "Cancel"\n'
+        "end run"
+    )
+    return subprocess.run(
+        ["/usr/bin/osascript", "-e", script, text, f"Sort {source.name}"],
+        capture_output=True,
+    ).returncode == 0
+
+
+def apply(moves):
+    DATA.mkdir(parents=True, exist_ok=True)
+    log = DATA / f"sort-{dt.datetime.now():%Y-%m-%d-%H%M%S}.tsv"
+    done = 0
+    with log.open("x", encoding="utf-8") as out:
+        for _, source, destination in moves:
+            if os.path.lexists(destination):
+                print(f"Skipped, name is taken: {short(destination)}", file=sys.stderr)
+                continue
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(source, destination)
+            out.write(f"MOVED\t{source}\t{destination}\n")
+            out.flush()
+            done += 1
+    print(f"Moved {done}. Undo: downloads-sort --undo")
+
+
+def undo():
+    logs = sorted(DATA.glob("sort-*.tsv"))
+    if not logs:
+        sys.exit("Nothing to undo")
+    log, left, done = logs[-1], [], 0
+    for line in reversed(log.read_text(encoding="utf-8").splitlines()):
+        _, source, destination = line.split("\t")
+        if os.path.lexists(source) or not os.path.lexists(destination):
+            print(f"Cannot put back: {short(destination)}", file=sys.stderr)
+            left.insert(0, line)
+            continue
+        os.rename(destination, source)
+        done += 1
+    if left:
+        log.write_text("\n".join(left) + "\n", encoding="utf-8")
+    else:
+        log.rename(log.with_suffix(".undone"))
+    print(f"Put back {done}, could not put back {len(left)}")
+    return 1 if left else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true")
+    mode.add_argument("--ask", action="store_true")
+    mode.add_argument("--undo", action="store_true")
+    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("folder", nargs="?", type=Path, help="default: ~/Downloads")
+    args = parser.parse_args()
+
+    if args.undo:
+        if args.folder:
+            parser.error("--undo takes no folder, it reverses the last sort")
+        return undo()
+    source = (args.folder or DOWNLOADS).expanduser().resolve()
+    moves, kept, recent = make_plan(source, args.days)
+    show(moves, kept, recent, args.days)
+    if not moves:
+        return 0
+    if args.apply or (args.ask and ask(source, moves, kept)):
+        apply(moves)
+    elif args.ask:
+        print("Cancelled, nothing moved")
+    else:
+        print("Preview only. To move, add --apply")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

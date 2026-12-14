@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Find files you may no longer need. Reports only, unless you use --pick.
+
+Usage: stale-files           10 biggest stale items, duplicates, older versions, totals
+       stale-files --all     the same, without shortening the lists
+       stale-files --pick    tick items in fzf, confirm, then move them to the Trash
+       stale-files --pick --all    pick from everything, not only the 10 biggest stale items
+
+Stale means not opened and not changed for longer than the limit of its folder.
+Limits: ~/.local/share/stale-files/limits, one "folder = days" per line.
+"never" lists a folder only for exact duplicates. The deepest matching folder wins.
+Not every app records that it opened a file, so check before you trash something.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import os
+import re
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+HOME = Path.home()
+LIMITS = HOME / ".local/share/stale-files/limits"
+TOP = 10
+# "name-2", "name (1)", "name 2", but not a date such as 2026-02-21
+VERSION = re.compile(r"(?<!\d{4}-\d{2})(-\d{1,2}| \(\d{1,2}\)| \d)$")
+
+
+def short(path):
+    return str(path).replace(str(HOME), "~", 1)
+
+
+def human(size):
+    return f"{size / 1e9:.1f} GB" if size >= 1e9 else f"{size / 1e6:.1f} MB"
+
+
+def load_limits():
+    if not LIMITS.exists():
+        sys.exit(f"No limits file: {short(LIMITS)}")
+    limits = {}
+    for number, line in enumerate(LIMITS.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        folder, _, days = (part.strip() for part in line.rpartition("="))
+        if not folder or not (days == "never" or days.isdigit()):
+            sys.exit(f'{short(LIMITS)}:{number}: expected "folder = days" or "never"')
+        limits[Path(folder).expanduser()] = None if days == "never" else int(days)
+    return limits
+
+
+def find_items(limits):
+    """Yield (path, limit). A folder not in the limits file counts as one item."""
+    def walk(folder, limit):
+        for entry in sorted(folder.iterdir()):
+            if entry.name.startswith(".") or entry.is_symlink():
+                continue
+            if entry in limits:
+                continue  # walked on its own
+            yield entry, limit
+
+    for folder, limit in limits.items():
+        if folder.is_dir():
+            yield from walk(folder, limit)
+        else:
+            print(f"Skipped, not a folder: {short(folder)}", file=sys.stderr)
+
+
+def measure(path):
+    """Size and newest change. For a folder, of everything inside it."""
+    info = path.lstat()
+    if not path.is_dir():
+        return info.st_size, info.st_mtime
+    size, times = 0, []
+    for root, _, names in os.walk(path):
+        for name in names:
+            if name == ".DS_Store":
+                continue
+            inner = os.lstat(os.path.join(root, name))
+            size += inner.st_size
+            times.append(inner.st_mtime)
+    return size, max(times, default=info.st_mtime)
+
+
+def last_opened(paths):
+    def ask(batch):
+        out = subprocess.run(
+            ["/usr/bin/mdls", "-raw", "-name", "kMDItemLastUsedDate", *map(str, batch)],
+            capture_output=True, text=True,
+        ).stdout
+        return out.rstrip("\0").split("\0")
+
+    def parse(value):
+        try:
+            return dt.datetime.strptime(value.strip(), "%Y-%m-%d %H:%M:%S %z").timestamp()
+        except ValueError:
+            return 0
+
+    opened = {}
+    for start in range(0, len(paths), 200):
+        batch = paths[start:start + 200]
+        values = ask(batch)
+        if len(values) != len(batch):
+            values = [ask([path])[0] for path in batch]
+        opened.update(zip(batch, map(parse, values)))
+    return opened
+
+
+def digest(path):
+    total = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            total.update(chunk)
+    return total.hexdigest()
+
+
+def find_duplicates(items):
+    """Map each extra copy to the one to keep: the shortest name, then the oldest."""
+    sizes, same = defaultdict(list), defaultdict(list)
+    for item in items:
+        if item["path"].is_file() and item["size"]:
+            sizes[item["size"]].append(item)
+    for group in sizes.values():
+        if len(group) > 1:
+            for item in group:
+                same[digest(item["path"])].append(item)
+    extra = {}
+    for group in same.values():
+        group.sort(key=lambda i: (len(i["path"].name), i["changed"]))
+        extra.update({i["path"]: group[0]["path"] for i in group[1:]})
+    return extra
+
+
+def find_versions(items):
+    """Map each older version to the newest one in the same folder."""
+    groups = defaultdict(list)
+    for item in items:
+        path = item["path"]
+        if item["limit"] is not None and path.is_file():
+            base = VERSION.sub("", path.stem)
+            groups[path.parent, base, path.suffix.lower()].append(item)
+    older = {}
+    for group in groups.values():
+        group.sort(key=lambda i: i["changed"])
+        older.update({i["path"]: group[-1]["path"] for i in group[:-1]})
+    return older
+
+
+def scan():
+    now = dt.datetime.now().timestamp()
+    found = list(find_items(load_limits()))
+    opened = last_opened([path for path, _ in found])
+    items = []
+    for path, limit in found:
+        size, changed = measure(path)
+        idle = int((now - max(changed, opened[path])) / 86400)
+        items.append(dict(path=path, limit=limit, size=size, changed=changed, idle=idle))
+    duplicates = find_duplicates(items)
+    versions = find_versions([i for i in items if i["path"] not in duplicates])
+    stale = [i for i in items if i["limit"] is not None and i["idle"] > i["limit"]]
+    stale.sort(key=lambda i: -i["size"])
+    return items, stale, duplicates, versions
+
+
+def rows(items, stale, duplicates, versions, show_all):
+    """One (size, path, reason) per item, in the order of the report."""
+    by_path = {i["path"]: i for i in items}
+    listed = stale if show_all else stale[:TOP]
+    seen = {i["path"] for i in listed}
+    sections = [("Stale, biggest first", [(i["size"], i["path"], f"{i['idle']} days") for i in listed], len(stale))]
+    for title, found, word in (
+        ("Exact duplicates", duplicates, "same as"),
+        ("Older versions, the content can differ", versions, "newer:"),
+    ):
+        new = [(by_path[p]["size"], p, f"{word} {keep.name}") for p, keep in found.items() if p not in seen]
+        new.sort(key=lambda row: (-row[0], row[1]))
+        sections.append((title, new, len(new)))
+    return sections
+
+
+def report(items, stale, sections, show_all):
+    for title, found, total in sections:
+        print(f"\n{title} ({total})")
+        visible = found if show_all else found[:TOP]
+        for size, path, reason in visible:
+            print(f"  {human(size):>9}  {short(path)}  ({reason})")
+        if total > len(visible):
+            print(f"  ... {total - len(visible)} more, see --all")
+    totals = defaultdict(lambda: [0, 0])
+    for item in stale:
+        totals[item["path"].parent][0] += 1
+        totals[item["path"].parent][1] += item["size"]
+    print("\nStale per folder")
+    for folder, (count, size) in sorted(totals.items(), key=lambda t: -t[1][1]):
+        print(f"  {human(size):>9}  {count:>4}  {short(folder)}")
+    size = sum(i["size"] for i in stale)
+    print(f"\n{len(stale)} of {len(items)} items are stale, {human(size)}. To clean up: stale-files --pick")
+
+
+def pick(sections):
+    choices = [(size, path, reason) for _, found, _ in sections for size, path, reason in found]
+    if not choices:
+        print("Nothing to pick")
+        return 0
+    lines = [f"{n}\t{human(s):>9}  {short(p)}  ({r})" for n, (s, p, r) in enumerate(choices)]
+    try:
+        chosen = subprocess.run(
+            ["fzf", "--multi", "--reverse", "--no-sort", "--delimiter=\t", "--with-nth=2",
+             "--prompt=trash> ", "--bind=enter:accept-non-empty",
+             "--header=Tab = tick/untick, Enter = done, Esc = quit"],
+            input="\n".join(lines), stdout=subprocess.PIPE, text=True,
+        ).stdout.splitlines()
+    except FileNotFoundError:
+        sys.exit("--pick needs fzf: brew install fzf")
+    picked = [choices[int(line.split("\t")[0])] for line in chosen]
+    if not picked:
+        print("Nothing picked")
+        return 0
+    for size, path, _ in picked:
+        print(f"  {human(size):>9}  {short(path)}")
+    total = human(sum(size for size, _, _ in picked))
+    if input(f"Move these {len(picked)} to the Trash, {total}? [y/N] ").strip().lower() != "y":
+        print("Nothing moved")
+        return 0
+    failed = 0
+    for _, path, _ in picked:
+        result = subprocess.run(["/usr/bin/trash", str(path)], capture_output=True, text=True)
+        if result.returncode or os.path.lexists(path):
+            failed += 1
+            print(f"Not moved: {short(path)} {result.stderr.strip()}", file=sys.stderr)
+    print(f"Moved {len(picked) - failed} to the Trash. Empty it to free the space.")
+    return 1 if failed else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--pick", action="store_true")
+    args = parser.parse_args()
+    items, stale, duplicates, versions = scan()
+    sections = rows(items, stale, duplicates, versions, args.all)
+    if args.pick:
+        return pick(sections)
+    report(items, stale, sections, args.all)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
