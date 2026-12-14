@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stops serving the QA site of the current worktree and deletes its database. The shell version
-# of kartites' `qa:down`, for apps without their own `composer qa:down`.
+# of an app's own `qa:down`, for apps without their own `composer qa:down`.
 #
 # Run it from the worktree root:  ~/.claude/skills/manual-qa/scripts/qa-down.sh
 set -euo pipefail
