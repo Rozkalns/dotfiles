@@ -1,6 +1,6 @@
 ---
 name: rot-check
-description: List my rotting work – idle or old MRs/PRs, branches with no open MR/PR, idle tickets and issues, stale backlog items and OpenSpec changes – each with one suggested action. With `daily`, it starts with a month-to-date scorecard against fixed targets (cycle time, change failures, WIP, open MRs, stale work) and ends with today's chore list. Works with GitLab, GitHub, Jira, docs/backlog and OpenSpec, using whichever are available on this machine. Use when the user says "rot check", "what is rotting", "stale MRs", "stale PRs", "what needs attention", "clean up my branches", "why is my cycle time high", "DevMetrics", "how am I doing on the metrics", "daily check", "what did I miss", or before merging an MR/PR that is months old. `/rot-check all` gives an overview of every repo under ~/code. The reflections standup calls it for its `_Rotting:_` footer.
+description: List my rotting work – idle or old MRs/PRs, branches with no open MR/PR, idle tickets and issues, stale backlog items and OpenSpec changes – each with one suggested action. With `daily`, it starts with a month-to-date scorecard against fixed targets (cycle time, change failures, WIP, open MRs, stale work) and ends with today's chore list. Works with GitLab, GitHub, Jira, docs/backlog and OpenSpec, using whichever are available on this machine. Use when the user says "rot check", "what is rotting", "stale MRs", "stale PRs", "what needs attention", "clean up my branches", "why is my cycle time high", "how am I doing on the metrics", "daily check", "what did I miss", or before merging an MR/PR that is months old. `/rot-check all` gives an overview of every repo under ~/code. The reflections standup calls it for its `_Rotting:_` footer.
 ---
 
 # Rot check
@@ -11,7 +11,7 @@ Find work that is quietly going stale and say what to do with each item. Read-on
 
 This check is for finding real neglect and for following the team's delivery rules, not for gaming the metrics. See "Outcomes over output" and "Small and often" under Values in `~/.agents/AGENTS.md`: never split, merge, close or time work just to move a number. Every action below fixes a real cause; the number follows.
 
-At work, the team leads review per-developer DevMetrics. The rules that matter here:
+At work, the team leads review per-developer delivery metrics. The rules that matter here:
 
 - **Floors.** A developer is flagged when past the team's floor: median ÷ 2 for higher-is-better, median × 2 for lower-is-better. The scorecard uses fixed targets near the team median, so it stays well inside the floors.
 - **Cycle time** = merge − the earlier of *first commit (authored date)* and *MR created*, averaged over the MRs merged that month. One old MR breaks the month: 16 MRs at 4 d plus one at 341 d average 24 d. Opening the MR early does not help.
@@ -57,10 +57,13 @@ Hosts and the Jira site come from env vars (`GITLAB_HOST`, `JIRA_SITE`) – neve
 | Jira: mine, In Progress status, no update | > 14 d | Move forward, or On Hold with a reason |
 | Jira: assigned to me, unresolved, no update 80–90 d | any | Turns stale in N days: close it, re-plan it, or hand it back |
 | Jira: assigned to me but not mine to do this sprint | any | Unassign (back to the epic owner or component default). Assignee means "I am doing it" |
+| Jira: OPEN ticket of mine in the active sprint that I will not start before it ends | WIP over target | Not an unassign: the sprint holds more than I can do. Ask the PO to move it out of the sprint, or hand it on |
+| Jira: umbrella (Epic, Technical Initiative) of mine in an active status | any | Counts as WIP whatever its sprint. Fair while I own the initiative; otherwise hand it to the owner |
+| Open MR/PR whose required jobs never started (pipeline `manual`) | any | No tests have run, though the MR may look ready: start the jobs with `allow_failure: false` only |
 | Jira: Closed/Done with no resolution | any | Set the resolution |
 | Jira: I am Developer, someone else is assignee, not Done | any | Ask to clear the Developer field |
 | Default-branch commit or MR title of mine with *hotfix*, *rollback* or *revert* this month | any | Counted as a change failure. Fair if it was one; for a normal fix, use `fix:` and go through an MR |
-| Failed default-branch pipeline on my merge this month | any | Read the failed job: my change → fix it. CI infra (a service container did not start, runner error) → note it for the DevMetrics admin, it is not a change failure |
+| Failed default-branch pipeline on my merge this month | any | Read the failed job: my change → fix it. CI infra (a service container did not start, runner error) → not a change failure: write the cause down (sprint report). Never suggest contacting anyone about it |
 | Jira: my ticket moved to Reopened this month | any | Real rework → fair. A hop to reach On Hold → avoid next time: leave it in Code Review, or use a transition that does not pass Reopened |
 | GitHub issue assigned to me, no update | > 30 d | Close, or comment with the next step |
 | Backlog item `Status: In progress`, no commit to the file | > 14 d | Finish it or set it back to Not started |
@@ -89,17 +92,29 @@ Month to date (MTD), from the 1st of this month. Compare with these targets:
 
   ```bash
   glab api "merge_requests?scope=created_by_me&state=merged&updated_after=$(date +%Y-%m-01)T00:00:00Z&per_page=100" \
-    | jq -r --arg m "$(date +%Y-%m)" '.[] | select(.merged_at[:7] == $m) | [.project_id, .iid, .references.full, .created_at, .merged_at] | @tsv'
+    | jq -r --arg m "$(date +%Y-%m)" '.[] | select(.merged_at[:7] == $m) | [.project_id, .iid, .references.full, .created_at, .merged_at, (.merge_commit_sha // ""), (.squash_commit_sha // "")] | @tsv'
   ```
 
   Per MR: start = the earlier of `created_at` and the oldest commit (`.../merge_requests/<iid>/commits` → min `authored_date`); days = merged − start. Average them. Then the month outlook, in two numbers:
   - **After the old MRs merge:** the average with each open MR older than 14 d added at its planned merge day (today if none is known).
   - **MRs needed:** how many more MRs at my usual cycle time (u = median of last month's merged MRs, old ones left out) bring the month back under the target T: n = ⌈(S − T·k) ÷ (T − u)⌉, where S is the total days and k the number of MRs so far, both including the old MRs. If n is more than I usually merge in the rest of the month, say plainly that the month will miss the target, and that merging is still right.
-- **Change failures MTD.** Releases ≈ my merges to the default branch + my direct pushes there. Failures:
-  - failed default-branch pipelines on my merge commits: `projects/<id>/pipelines?ref=<default>&status=failed&updated_after=<1st>`, match each `sha` to a commit authored by me (`git log -1 --format=%ae <sha>`); read the failed job's trace tail to tell my change from CI infra;
+- **Change failures MTD.** Releases ≈ my merges to the default branch + my direct pushes there. Approximate on purpose: do not spend time matching it to other reports. Failures:
+  - failed default-branch pipelines on my merges: take `merge_commit_sha` and `squash_commit_sha` of my merged MRs (same list as cycle time), then match them to the `sha` of `projects/<id>/pipelines?ref=<default>&status=failed&updated_after=<1st>` for each project in that list. Do not match by `git log %ae`: it needs a local clone of every project. Then tell my change from noise:
+    - read `FAILED` and `Tests:` lines of the failed job (`grep`), not the trace tail: a log over 10 MB is cut off before the failure, then use `pipelines/<id>/test_report_summary`;
+    - the next default-branch pipeline green within ~30 min with my change still in it → likely a flaky test (say "inferred");
+    - the MR changed only non-code files (`.claude/`, docs) → it cannot be the cause;
+    - a service container did not start, runner error → CI infra;
+    - write the cause down this month (sprint report entry or technical gap) – that is the whole action, no "tell someone" step;
   - my default-branch commits this month whose subject matches `hotfix|rollback|revert` (case-insensitive);
   - Jira: `(assignee = currentUser() OR Developer = currentUser()) AND status CHANGED TO "Reopened" DURING (startOfMonth(), now())` – read the changelog: who moved it, and was it a hop to another status in the same minute.
-- **WIP / open MRs / open branches / stale:** the counts from the sections below.
+- **WIP tickets.** One query, then split by why each ticket counts – the suggested action depends on it, not on the total:
+
+  ```
+  assignee = currentUser() AND resolution = EMPTY AND (sprint in openSprints() OR statusCategory = "In Progress" OR timespent > 0) ORDER BY updated ASC
+  ```
+
+  Fields: `summary, status, updated, timespent, issuetype`, plus a second query with `sprint in openSprints()` to know which are in the sprint. Groups: **active status** (real work, or an umbrella – see thresholds), **in sprint, not started** (sprint scope, not an unassign), **time logged only, not in sprint** (unassign or close). Never suggest unassigning a ticket that is in the active sprint.
+- **Open MRs:** the open-MR list below. **Open branches:** every live branch of mine, any age – not the > 30 d delete list below. Join all pushes with my MRs as below, but keep branches with an `opened` MR and drop only `merged`; skip `main`/`master` and `deploy/*`. **Stale:** open branches, MRs and tickets with no activity for 3 months.
 - **Revisions MTD (optional):** per merged MR, commits authored after the first non-author, non-bot note; count merge commits (`parent_ids | length > 1`) separately.
 
 ### GitLab
