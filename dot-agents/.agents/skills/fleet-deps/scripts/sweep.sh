@@ -76,7 +76,15 @@ for dir in "$CODE_ROOT"/*/; do
                 for o in "${ONLY[@]}"; do [ "$o" = "$name" ] && match=1; done
                 [ $match -eq 1 ] || continue
             fi
-            NAMES+=("$name"); PATHS+=("${dir%/}"); REPOS+=("$slug")
+            # A composer.json without a committed lockfile is a package of ours, not an
+            # app. Packages go first: an app can only pick up a fix once it is released.
+            if git -C "$dir" cat-file -e origin/main:composer.json 2>/dev/null \
+                && ! git -C "$dir" cat-file -e origin/main:composer.lock 2>/dev/null; then
+                NAMES=("$name" ${NAMES[@]+"${NAMES[@]}"}); PATHS=("${dir%/}" ${PATHS[@]+"${PATHS[@]}"})
+                REPOS=("$slug" ${REPOS[@]+"${REPOS[@]}"})
+            else
+                NAMES+=("$name"); PATHS+=("${dir%/}"); REPOS+=("$slug")
+            fi
         fi
     done
 done
@@ -154,12 +162,34 @@ for i in "${!NAMES[@]}"; do
     printf '%s\n' "${open_alerts:-(no open alerts reported by GitHub)}"
 
     # --- composer -----------------------------------------------------------
+    # A package commits no lockfile, so resolve origin/main's composer.json from scratch
+    # in a temp dir, as its CI does, and read the findings from that. The clone stays untouched.
+    comp="$dir"; ref=origin/main; pkg_tmp=""; locked=""
+    if [ -f "$dir/composer.json" ] && ! git -C "$dir" cat-file -e origin/main:composer.lock 2>/dev/null; then
+        sub "package: unreleased commits"
+        tag=$(git -C "$dir" describe --tags --abbrev=0 origin/main 2>/dev/null)
+        echo "latest tag: ${tag:-none}"
+        git -C "$dir" log --oneline ${tag:+"$tag.."}origin/main | sed 's/^/  /'
+        echo "  ^ apps get these only after a new tag. Changes to dev tools alone need no release."
+
+        pkg_tmp=$(mktemp -d); comp="$pkg_tmp"; ref=HEAD; locked="--locked"
+        git -C "$dir" show origin/main:composer.json > "$comp/composer.json"
+        if (cd "$comp" && composer update --no-install --no-scripts --no-interaction >resolve.log 2>&1); then
+            git -C "$comp" init -q && git -C "$comp" add -f composer.json composer.lock
+            git -C "$comp" -c core.hooksPath=/dev/null -c user.name=sweep -c user.email=sweep@localhost \
+                -c commit.gpgsign=false commit -qm resolve
+        else
+            echo "!! composer could not resolve this package. The composer findings below are VOID:"
+            tail -15 "$comp/resolve.log" | sed 's/^/    /'
+        fi
+    fi
+
     if [ -f "$dir/composer.json" ]; then
         sub "composer audit"
         # One line per advisory. The plain format spends ~9 lines on each, and the
         # `| tail -20` this replaced hid most of one repo's advisories (2026-11-28).
         # composer exits non-zero when it finds any, so judge by the JSON, not $?.
-        ca_json=$(cd "$dir" && composer audit --locked --format=json --no-interaction 2>/dev/null)
+        ca_json=$(cd "$comp" && composer audit --locked --format=json --no-interaction 2>/dev/null)
         if ! printf '%s' "$ca_json" | jq -e . >/dev/null 2>&1; then
             echo "!! composer audit failed — rerun it in $dir by hand"
         else
@@ -175,9 +205,9 @@ for i in "${!NAMES[@]}"; do
             # Keep composer's stderr: discarding it once turned an ssh passphrase
             # prompt into a bare padlock with no explanation. Show it on failure.
             co_err=$(mktemp)
-            if co_out=$(cd "$dir" && composer outdated --direct --format=json 2>"$co_err"); then
+            if co_out=$(cd "$comp" && composer outdated --direct $locked --format=json 2>"$co_err"); then
                 printf '%s' "$co_out" \
-                    | jq -r '.installed[]? | "\(.name)\t\(.version) -> \(.latest)\t\(.["latest-status"])"'
+                    | jq -r '(.installed // .locked)[]? | "\(.name)\t\(.version) -> \(.latest)\t\(.["latest-status"])"'
             else
                 echo "(composer outdated failed)"
                 sed 's/^/    /' "$co_err" | head -20
@@ -194,7 +224,7 @@ for i in "${!NAMES[@]}"; do
         # take days. Covers every locked composer and npm package at origin/main, plus newer
         # releases whose notes mention security. Runs with --quick too.
         sub "repo security advisories that the locked versions lack"
-        php "$(dirname "${BASH_SOURCE[0]}")/advisories.php" "$dir" || echo "!! advisories.php failed"
+        php "$(dirname "${BASH_SOURCE[0]}")/advisories.php" "$comp" "$ref" || echo "!! advisories.php failed"
         echo "  ^ the audits may not know these yet. A security fix is a PR now, not next week."
 
         sub "0.x direct deps (cannot cross 0.x -> 1.0 in the minor-patch group)"
@@ -202,8 +232,9 @@ for i in "${!NAMES[@]}"; do
         # and buries the three real 0.x deps in a list of fifteen false hits.
         jq -r '((.require // {}) + (."require-dev" // {}))
                | to_entries[] | select(.value | test("^[~^]?0\\."))
-               | "\(.key)\t\(.value)"' "$dir/composer.json" 2>/dev/null || true
+               | "\(.key)\t\(.value)"' "$comp/composer.json" 2>/dev/null || true
     fi
+    [ -n "$pkg_tmp" ] && rm -rf "$pkg_tmp"
 
     # --- npm ----------------------------------------------------------------
     if [ -f "$dir/package.json" ]; then

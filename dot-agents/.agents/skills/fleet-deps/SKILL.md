@@ -6,7 +6,7 @@ tools: Read, Glob, Grep, Bash, Edit, Write
 
 # Fleet dependency sweep
 
-Reviews the weekly dependency situation across all four fleet repos, then acts:
+Reviews the weekly dependency situation across our own packages and all four apps, then acts:
 merge what's green, repair what's red, open PRs for what dependabot missed.
 
 **Core principle: dependabot's open PRs are the least interesting part of this
@@ -45,6 +45,13 @@ bash ~/.claude/skills/fleet-deps/scripts/sweep.sh --quick  # skips composer outd
 Run it with `bash` explicitly; the interactive shell here is zsh and the script
 uses bash arrays. It never writes — no merges, no lockfile edits, no
 `npm audit fix`. Acting is your job, in step 4.
+
+**Own packages come first.** The sweep also covers our shared Composer packages
+(`packages:` in `projects.yaml`) and prints them before the apps. They commit no
+lockfile, so it resolves them fresh, as their CI does. Finish the packages before
+touching an app: update, merge, and tag a release when anything outside dev tools
+changed, so each app picks up the new version in its own catch-up PR. A 0.x minor
+needs the constraint raised by hand in every app. Tagging publishes, so ask first.
 
 **2. Reconcile — this is where the real findings come from.** For each repo,
 diff what the tooling says is outdated against what dependabot actually
@@ -104,7 +111,7 @@ Report before acting, and state what you will do. The report has these parts,
 in this order — every one of them, every time, including when the answer is
 "nothing":
 
-1. **This week's batch** — a table: repo, open dependabot PRs, CI status.
+1. **This week's batch** — a table, packages first: repo, open dependabot PRs, CI status.
 2. **Repos with no PRs** — and *which* of the three reasons applies (up to
    date / run hasn't fired yet / solve failed). Never leave this ambiguous.
 3. **Worth knowing** — what actually changed in the notable releases, in the
