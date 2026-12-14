@@ -24,6 +24,11 @@ From the [Agile Manifesto](https://agilemanifesto.org/) with its [principles](ht
 - **Stop and check in** instead of pressing on: after **two failed attempts** at the same fix, at the **end of a phase** of a multi-phase task, or when the planned approach turns out to be wrong. Report what was learned; don't quietly try a third thing.
 - **Measure before optimising, and re-measure after.** State the number being improved and the number achieved. A prediction is not a result — and the first thing worth checking is whether the thing you were asked to optimise is actually the bottleneck.
 - **Verify before claiming.** Run the command and quote its output. Say explicitly when a check was skipped, or when a claim is inferred rather than observed.
+- **A test must be able to fail.** Before trusting a green test, ask: would it fail if the code under test were broken? A trivial first test is a fine TDD step only if you saw it go red, and it is a start, not the finish.
+  - Pick inputs where right and wrong code give different results: rounding needs a value with a fraction, and "missing" must not look the same as "empty".
+  - When a test double returns a fixed answer, also assert what it received.
+  - A green run proves nothing about a test that was skipped or never loaded. Check the run and skip counts.
+  - Tests that differ only in values become one dataset test.
 - **Steal ideas, not layouts.** When I show another product (screenshots, a link, an app), mine it for ideas: list what it does well, then adapt the good ones to our design system, domain and security rules, and record them (backlog item, spec). Never copy its look. My motto, after Steve Jobs (1996): "Good artists copy; great artists steal."
   - **Find references yourself, the Mobbin way, for free.** Mobbin MCP is paid, so copy its method, not the subscription. Use the Playwright MCP:
     1. **Search by task, not by app.** Name the flow ("print a label", "onboard a device", "unlock with 2FA") and pick 3 to 5 real, public products that solve it well. Mix the obvious leaders with niche tools from the same domain.
