@@ -436,13 +436,14 @@ poll() {
                     text: "\(.[0].who) opened \($count) new MRs, \($labels | names)."} end))')
 
   # my unsubmitted draft comments, whatever the MR's role: at most one line per MR per poll.
-  # Merged or closed, approved or ready → said at once; otherwise after 30 min, then hourly.
+  # Said on every poll until submitted, with the submit pick from `mr-watch pick` (Comment when none was set).
   local draft_events
   draft_events=$(jq -n --argjson prev "$(jq '.mrs // {}' <<<"$STATE_JSON")" --argjson cur "$snaps" \
-    --argjson first "$first_run" --argjson t "$(now)" '
+    --argjson first "$first_run" --slurpfile c "$CONF" '
     def comments($n): if $n == 1 then "your draft comment" else "your \($n) draft comments" end;
     def are($n): if $n == 1 then "is" else "are" end;
     def cap: (.[0:1] | ascii_upcase) + .[1:];
+    def pick($ref): " Pick \({comment: "Comment", approve: "Approve", changes: "Request changes"}[$c[0].watch.submit[$ref] // "comment"]) when you submit.";
     if $first then [] else
       [ $cur | to_entries[] | .key as $ref | .value as $n | $prev[$ref] as $p
         | select($p != null and $p.state == "open" and $n.drafts > 0)
@@ -451,12 +452,14 @@ poll() {
            elif $n.state != "open" then
              "\($n.label) was \($n.state) with \(comments($n.drafts)) not submitted."
            elif $n.ready and ($p.ready | not) then
-             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) not submitted, and it is ready to merge."
+             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) not submitted, and it is ready to merge.\(pick($ref))"
            elif (($n.approvers - $p.approvers) | length) > 0 then
-             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) not submitted, and it was just approved."
-           elif $t - $n.drafts_since >= 1800 and $t - ($n.drafts_reminded_at // 0) >= 3600 then
-             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) still not submitted."
-           else empty end) as $text
+             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) not submitted, and it was just approved.\(pick($ref))"
+           elif $n.drafts_reminded_at == null then
+             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) not submitted yet.\(pick($ref))"
+           else
+             "\(comments($n.drafts) | cap) on \($n.label) \(are($n.drafts)) still not submitted.\(pick($ref))"
+           end) as $text
         | {type: "drafts", ref: $ref, text: $text} ]
     end')
   EVENTS=$(jq --argjson d "$draft_events" '. + $d' <<<"$EVENTS")
@@ -486,6 +489,9 @@ poll() {
   conf_set --argjson m "$merged" '
     .watch.mrs -= $m
     | .watch.chains |= map(select(all(.[]; . as $r | $m | index([$r]) != null) | not))'
+  # a submit pick ends with its drafts; an MR missing from this poll keeps it
+  conf_set --argjson s "$snaps" '.watch.submit = ((.watch.submit // {})
+    | with_entries(select($s[.key] == null or ($s[.key].state == "open" and ($s[.key].drafts // 0) > 0))))'
 
   if $first_run; then
     local count
@@ -675,6 +681,16 @@ cmd_add() {
   done
 }
 
+cmd_pick() {
+  init_config
+  [[ $# -eq 2 && $2 =~ ^(comment|approve|changes)$ ]] || die "use: mr-watch pick <ref> comment|approve|changes"
+  local r
+  r=$(norm_ref "$1") || exit 1
+  conf_set --arg r "$r" --arg p "$2" '.watch.mrs = (.watch.mrs + [$r] | unique) | .watch.ignore -= [$r]
+                                      | .watch.submit = ((.watch.submit // {}) + {($r): $p})'
+  echo "Watching $r; draft reminders say: pick $2 when you submit"
+}
+
 cmd_remove() {
   init_config
   [[ $# -gt 0 ]] || die "use: mr-watch remove <ref>…"
@@ -725,6 +741,8 @@ mr-watch – spoken GitLab MR and GitHub PR updates
   mr-watch list                print what is watched, from the last poll (no network, no speech)
   mr-watch again               say the last message again, with its time
   mr-watch add <ref>…          watch an MR (group/project!123, owner/repo#123, !123, #123, URL)
+  mr-watch pick <ref> comment|approve|changes
+                               the submit option draft reminders name (default: comment)
   mr-watch remove <ref>…       stop watching an MR (also hides it from the API search)
   mr-watch chain <ref> <ref>…  set a merge order; "chain clear [<ref>]" removes it
   mr-watch voice [test]        how to change the voice; "test" speaks a sample
@@ -742,6 +760,7 @@ case "${1:-}" in
   list) cmd_list ;;
   again) cmd_again ;;
   add) shift; cmd_add "$@" ;;
+  pick) shift; cmd_pick "$@" ;;
   remove) shift; cmd_remove "$@" ;;
   chain) shift; cmd_chain "$@" ;;
   voice) shift; cmd_voice "$@" ;;

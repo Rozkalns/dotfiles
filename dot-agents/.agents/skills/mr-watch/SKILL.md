@@ -14,6 +14,7 @@ mr-watch status              # poll now (~10 s), print and speak what's up
 mr-watch list                # what is watched, from the last poll; instant, no speech
 mr-watch again               # say the last message again, with its time
 mr-watch add <ref>…          # watch an MR
+mr-watch pick <ref> comment|approve|changes  # the submit option draft reminders name; also watches the MR
 mr-watch remove <ref>…       # stop watching; also hides it from the API search
 mr-watch chain <ref> <ref>…  # set a merge order; `chain clear [<ref>]` removes it
 mr-watch voice [test]        # how to change the voice; `test` speaks a sample
@@ -47,7 +48,9 @@ A merged extra MR leaves the list. A chain leaves the list when all of its MRs a
 Draft review comments stay invisible until the user submits the review. On every watched GitLab MR, mr-watch counts the user's own drafts and says, at most once per MR per poll:
 
 - right away when the MR is approved, becomes ready to merge, or is merged or closed while drafts are pending ("8291 is merged. Your 2 draft comments there were never submitted.");
-- otherwise 30 minutes after the drafts first appear, then once an hour until they are submitted or deleted.
+- otherwise on every poll, from the first one that sees them, until they are submitted or deleted ("Your draft comment on 8513 is not submitted yet. Pick Comment when you submit."). Drafts are meant to be submitted, not left to sit.
+
+Every draft line ends with the submit option: the one set with `mr-watch pick <ref> comment|approve|changes`, or Comment when none was set. The poll clears the pick once the MR has no drafts left or is merged or closed. `/mr-threads` sets it after staging, from the review's recommendation.
 
 An MR where the user has only drafts and no posted comment is not found: GitLab lists drafts one MR at a time. `/mr-threads` runs `mr-watch add` after it stages drafts to cover that. GitHub pending reviews are not counted.
 
