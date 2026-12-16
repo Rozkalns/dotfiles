@@ -25,6 +25,30 @@ Locate these files via Glob: `**/skills/work-items/references/conventions.md` an
 
 `{baseDir}` refers to the directory containing this SKILL.md file.
 
+### Dependencies
+
+Each optional one has a fallback, so the skill works on its own.
+
+| Dependency | Needed for | Without it |
+|---|---|---|
+| `git`, an authenticated `glab`, `uv` | everything | required |
+| `/mr-threads` skill | posting, replying, resolving | required to post; the review file is still written |
+| work-items plugin | folders, Jira context | the fallback under *Prerequisites* above |
+| `mr-watch` | the MR state check | the `glab` commands below |
+| `mmdc` | the sequence diagram as SVG | keep the `.mmd` file only |
+
+**MR state check** – run it before posting and after any approval, and quote what it says. Report state, merge conflicts, open threads, pipeline and approvals, not only the state.
+
+- With `mr-watch`: `mr-watch get <ref> --fresh` (fields `state`, `blockers`, `pipeline`, `approvers`, `approvals_left`, `i_approved`).
+- Without it:
+
+  ```bash
+  glab mr view <N> --output json | jq '{state, has_conflicts, merge_status: .detailed_merge_status, pipeline: .head_pipeline.status}'
+  glab api "projects/:id/merge_requests/<N>/approvals" | jq '{approved_by: [.approved_by[].user.username], approvals_left}'
+  ```
+
+  `detailed_merge_status` names only one blocker, so read `has_conflicts` on its own.
+
 ### Project overlay
 
 Project-specific rules stay out of this skill (it lives in public dotfiles). Derive the repo name from the `origin` remote (`git remote get-url origin | sed -E 's#.*[:/]##; s/\.git$//'`) and read `~/.config/task-code-review/<repo>.md` if it exists. The overlay adds to `references/coding-standards-checklist.md` and wins where they disagree: project checklist and key docs, ticket key format and branch naming, deprecated folders, AI-disclosure policy link, the AI review bot and how to handle its threads, framework exceptions (for example a cache that makes per-row reads cheap). No overlay → the generic checklist plus the repo's own `AGENTS.md` / `CLAUDE.md` / `CONTRIBUTING.md`.
@@ -242,7 +266,7 @@ A review's value is a fresh, independent perspective. Steps 1–7 are done **wit
 
 **This gate runs after analysis (Steps 1–7) and before any posting. Do NOT fetch or read existing threads during Steps 1–7.** Local mode: no MR threads exist — skip this step.
 
-0. **Check the MR is still open** — `glab mr view <MR_NUMBER> --output json | jq -r .state`. A review takes time, and the MR can merge meanwhile (!8291 merged with two drafts staged on it). Not `opened` → stop posting; tell the operator and offer the author-directly or follow-up-ticket path. `/mr-threads` refuses new comments on a closed MR too, but say it here first.
+0. **Check the MR is still open** — run the *MR state check* (see *Dependencies*). A review takes time, and the MR can merge meanwhile (!8291 merged with two drafts staged on it). Not `opened` → stop posting; tell the operator and offer the author-directly or follow-up-ticket path. `/mr-threads` refuses new comments on a closed MR too, but say it here first.
 1. **Fetch existing threads** — only now pull prior reviewers' findings and author responses via `/mr-threads <MR_NUMBER>` (its `threads` view, including note bodies).
 2. **Classify each of my findings** against what's already there:
    - **Post** — genuinely new; not raised before.
@@ -341,7 +365,7 @@ When the operator approves posting, **default to staging the findings as a pendi
 
 Only publish new findings immediately when the operator explicitly asks for live comments.
 
-**Staged drafts are invisible until submitted, so remind the operator – once.** Right after staging, write a line of its own: "⏳ N drafts on !<MR> are NOT submitted – open the MR, click Submit review and pick **<option>**: <one-line reason>." Never repeat it in a later message: from then on mr-watch, when installed, owns the reminder. Any later statement about drafts, approvals or MR state needs a fresh check first (`mr-watch get <ref> --fresh`, else `manage-mr-notes.py <MR> draft-list`), quoted in the answer.
+**Staged drafts are invisible until submitted, so remind the operator – once.** Right after staging, write a line of its own: "⏳ N drafts on !<MR> are NOT submitted – open the MR, click Submit review and pick **<option>**: <one-line reason>." Never repeat it in a later message: from then on mr-watch, when installed, owns the reminder. Any later statement about drafts, approvals or MR state needs a fresh check first (the *MR state check*; for drafts without `mr-watch`, `manage-mr-notes.py <MR> draft-list`), quoted in the answer.
 
 **Recommend the submit option** – never list Comment / Approve / Request changes without saying which one. Pick from the Step 7 recommendation and the posted text:
 
@@ -353,6 +377,7 @@ Only publish new findings immediately when the operator explicitly asks for live
 
 - **The verdict must match the words.** If the comment says "not blocking", don't recommend Request changes. If it asks for changes in this MR, don't recommend Approve. When they disagree, propose fixing the text first.
 - **An approval is a promise to the other approvers**, not just feedback to the author: with open in-MR asks, it reads as "fine as it is", and the MR can merge before the author reads the thread.
+- **After approving** (`glab mr approve`, or the operator in the UI), run the *MR state check* again and quote it: approvals, conflicts, open threads, pipeline. `manage-mr-notes.py` refreshes `mr-watch` after its own writes; an approval does not go through it.
 - Name the one condition that would flip the pick (for example "if X must land before merge, Request changes instead"). If a tracking todo or work list drives the review (e.g. a CR campaign todo), write the same pending line there, with the draft ids. A later run on the same MR (a re-review or the next campaign step) starts by checking `manage-mr-notes.py <MR> draft-list`: drafts still pending → say so before anything else.
 
 **Local mode:** Skip posting entirely — there's no MR. Present findings inline and suggest fixes directly. The review serves as a pre-push checklist.
