@@ -8,6 +8,7 @@ Replies to existing threads stay allowed: closing them out after a merge is norm
 import json
 import shutil
 import subprocess
+import urllib.parse
 
 ALLOW_CLOSED_FLAG = "--allow-closed"
 
@@ -47,3 +48,21 @@ def watch_for_draft_reminders(mr_num: str) -> None:
     result = subprocess.run(["mr-watch", "add", f"!{mr_num}"], capture_output=True, text=True, check=False)
     if result.returncode == 0:
         print(f"   🔔 mr-watch will remind you while the drafts on !{mr_num} are not submitted.")
+
+
+def refresh_watched_mr(project: str, mr_num: str) -> None:
+    """After a write, ask mr-watch, when installed, to poll the MR again, so its state shows the change.
+
+    Optional: nothing happens without mr-watch, or when it does not watch this MR – a reply must
+    not start watching an MR. It never fails the write it follows. `project` is URL-encoded.
+    """
+    if not shutil.which("mr-watch"):
+        return
+    ref = f"{urllib.parse.unquote(project)}!{mr_num}"
+    listed = subprocess.run(["mr-watch", "list", "--json"], capture_output=True, text=True, check=False)
+    try:
+        watched = any(entry.get("ref") == ref for entry in json.loads(listed.stdout).get("mrs", []))
+    except (json.JSONDecodeError, AttributeError):
+        return
+    if watched:
+        subprocess.run(["mr-watch", "get", ref, "--fresh"], capture_output=True, text=True, check=False)

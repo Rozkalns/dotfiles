@@ -15,7 +15,9 @@ argument-hint: "[MR_NUMBER] [review-file-path]"
 
 # GitLab MR Threads
 
-Post, reply to, resolve, update, delete, and list comment threads on GitLab merge requests. Works in any GitLab repo — the project is auto-detected from the `origin` remote; the only requirement is an authenticated `glab` CLI.
+Post, reply to, resolve, update, delete, and list comment threads on GitLab merge requests. Works in any GitLab repo — the project is auto-detected from the `origin` remote; the only requirement is an authenticated `glab` CLI (and `uv` to run the scripts).
+
+**Optional: `mr-watch`.** When it is installed, staging a draft runs `mr-watch add` (it reminds you while drafts stay unsubmitted), and every successful write (`create`, `reply`, `resolve`, `unresolve`, `update`, `delete`, `draft-publish`, `draft-delete`) asks it to poll the MR again, so its state shows the change at once. It refreshes only an MR `mr-watch` already watches, and never fails the write. Without `mr-watch`, both steps are skipped and nothing else changes.
 
 Two entry points:
 

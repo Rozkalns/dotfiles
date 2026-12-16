@@ -76,7 +76,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gitlab_refs import ALLOW_FLAG, find_autolink_refs, print_fix_hint, report  # noqa: E402
-from mr_state import ALLOW_CLOSED_FLAG, closed_mr_message, fetch_mr_state, watch_for_draft_reminders  # noqa: E402
+from mr_state import (  # noqa: E402
+    ALLOW_CLOSED_FLAG,
+    closed_mr_message,
+    fetch_mr_state,
+    refresh_watched_mr,
+    watch_for_draft_reminders,
+)
+
+# Actions that change the MR; after one succeeds, mr-watch (when installed) polls the MR again.
+WRITE_ACTIONS = {"create", "reply", "resolve", "unresolve", "delete", "update", "draft-publish", "draft-delete"}
 
 
 def has_autolink_refs(body: str) -> bool:
@@ -465,6 +474,15 @@ def cmd_update(project: str, mr_num: str, note_id: str, new_body: str) -> int:
 
 
 def main() -> int:
+    exit_code = dispatch()
+    if exit_code == 0 and len(sys.argv) > 2 and sys.argv[2] in WRITE_ACTIONS:
+        project = get_project_path()
+        if project:
+            refresh_watched_mr(project, sys.argv[1])
+    return exit_code
+
+
+def dispatch() -> int:
     if len(sys.argv) < 3:
         print(__doc__)
         return 1
