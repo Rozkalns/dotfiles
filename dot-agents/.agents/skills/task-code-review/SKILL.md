@@ -100,7 +100,18 @@ Examples:
    ```
    Use `refs/mr/<MR_NUMBER>` for all subsequent git operations. **Never use `FETCH_HEAD`** — it is overwritten by any subsequent `git fetch` and silently points to the wrong commit.
 
-3. **Generate the canonical diff from git** — this is the source of truth for what's in scope:
+2b. **Map the merge train** (stacked MRs) before judging anything. With `mr-watch`: `mr-watch get <ref> --fresh | jq .train`. Without it:
+   ```bash
+   glab mr view <N> --output json | jq -r '.target_branch, .source_branch'
+   glab mr list --source-branch=<target_branch>    # the MR this one sits on (none when target is master)
+   glab mr list --target-branch=<source_branch>    # MRs stacked on top of this one
+   ```
+   Print the train under the MR link (`!8407 → !8408 → master`) and fetch every member to `refs/mr/<N>`. It changes three things:
+   - **Scope:** a stacked MR's own diff is against its parent, `git diff refs/mr/<PARENT>...refs/mr/<N>`, not `origin/master...`, which also shows the parent's changes.
+   - **Missing work:** before you call a test, doc or fix "missing", check the other MRs in the train. It may be there.
+   - **Approvals:** an MR stacked on another one is retargeted to master, approvals included, when its parent merges. When the operator linked one MR of the train, ask which one they mean before approving or posting, and name the MR number in every such question.
+
+3. **Generate the canonical diff from git** — this is the source of truth for what's in scope (for a stacked MR, replace `origin/master` with `refs/mr/<PARENT>`, see 2b):
    ```bash
    git diff origin/master...refs/mr/<MR_NUMBER> --stat          # file list + line counts
    git diff origin/master...refs/mr/<MR_NUMBER> --name-only     # files in scope

@@ -30,6 +30,7 @@ The script is `scripts/mr-watch`, also on PATH as `mr-watch` through `~/.dotfile
 The state file (`~/.local/state/mr-watch/state.json`) is the single source for MR status. Don't state an MR's status from memory, and don't call `glab` or `gh` for it. Ask mr-watch instead:
 
 - `mr-watch get <ref> --fresh` before you say anything about one MR. It prints the entry as JSON (`state`, `ready`, `approvers`, `pipeline`, `drafts`, `polled_at`, `last_poll` and more). `--fresh` polls an open MR first, however recent its entry, so run it again right after your own approval, reply, resolve or push. It says nothing aloud. An MR it doesn't know yet is added as an extra and fetched.
+- `train` (GitLab) shows stacked MRs: `after` is the open MR whose branch this one targets, so that MR merges first; `before` lists the open MRs that target this one's branch. Read it before you approve, ask for "missing" work or review the diff: the work may sit in a sibling MR, and an MR stacked on another one is retargeted to master, approvals included, once that one merges. The "ready to merge" message names the MR to merge first. `null` means the lookup failed.
 - `mr-watch list --json` for all of them.
 - A merged or closed MR stays in the state for 14 days, with its final `state` and `finished_at` (epoch), so "is it merged?" has an answer. It is not polled again.
 

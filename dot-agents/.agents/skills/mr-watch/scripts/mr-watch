@@ -161,10 +161,21 @@ prev_heads() {
 
 # prints one normalized snapshot as JSON
 fetch_gitlab() {
-  local ref="$1" me="$2" proj iid enc mr ap notes rv dr head sha prev_head prev_sha commits
+  local ref="$1" me="$2" proj iid enc mr ap notes rv dr head sha prev_head prev_sha commits tb sb after before
   proj=${ref%!*}; iid=${ref##*!}
   enc=$(jq -rn --arg s "$proj" '$s|@uri')
   mr=$(glab api "projects/$enc/merge_requests/$iid") || return 1
+  # Merge train (stacked MRs): "after" is the open MR whose branch this one targets, so it must
+  # merge first; "before" are open MRs that target this one's branch. A failed lookup gives null.
+  tb=$(jq -r '.target_branch' <<<"$mr"); sb=$(jq -r '.source_branch' <<<"$mr")
+  after=null
+  if [[ $tb != master && $tb != main ]]; then
+    after=$(glab api "projects/$enc/merge_requests?state=opened&source_branch=$(jq -rn --arg s "$tb" '$s|@uri')" 2>/dev/null \
+      | jq -c --arg p "$proj" '[.[].iid | "\($p)!\(.)"][0] // null') || after=null
+  fi
+  before=$(glab api "projects/$enc/merge_requests?state=opened&target_branch=$(jq -rn --arg s "$sb" '$s|@uri')" 2>/dev/null \
+    | jq -c --arg p "$proj" '[.[].iid | "\($p)!\(.)"]') || before=null
+  [[ -n $after ]] || after=null; [[ -n $before ]] || before=null
   ap=$(glab api "projects/$enc/merge_requests/$iid/approvals") || return 1
   notes=$(glab api "projects/$enc/merge_requests/$iid/notes?per_page=100&sort=desc&order_by=created_at") || return 1
   rv=$(glab api "projects/$enc/merge_requests/$iid/reviewers") || return 1
@@ -185,7 +196,7 @@ fetch_gitlab() {
     head=$prev_head; sha=$prev_sha
   fi
   jq -n --arg ref "$ref" --arg me "$me" --argjson mr "$mr" --argjson ap "$ap" --argjson notes "$notes" --argjson rv "$rv" \
-    --argjson dr "$dr" --arg head "$head" --arg sha "$sha" '
+    --argjson dr "$dr" --arg head "$head" --arg sha "$sha" --argjson after "$after" --argjson before "$before" '
     def first: split(" ")[0];
     def iso_epoch: if . == null then null else (try (sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch null) end;
     def is_bot: (.bot // false) or (.username | test("bot"; "i"));
@@ -216,7 +227,9 @@ fetch_gitlab() {
         me_reviewer: any($mr.reviewers[]; .username == $me),
         # Submitting a review adds you as a reviewer too, so only "unreviewed" is a request waiting on you.
         me_review_pending: any($rv[]; .user.username == $me and .state == "unreviewed"),
-        drafts: (if $dr == null then null else ($dr | length) end)
+        drafts: (if $dr == null then null else ($dr | length) end),
+        target_branch: $mr.target_branch,
+        train: {after: $after, before: $before}
       }'
 }
 
@@ -494,7 +507,7 @@ poll() {
              | if ($new | length) == 1 then {type: "approval", n: 1, text: "New approval on \($n.label) from \($new[0]).\($count)"}
                else {type: "approval", n: ($new | length), text: "\($new | names) approved \($n.label).\($count)"} end),
             (select($n.role == "extra") | push($n; $p)),
-            (select($n.ready and ($p.ready | not)) | {type: "ready", text: "\($n.label) is ready to merge."}),
+            (select($n.ready and ($p.ready | not)) | {type: "ready", text: "\($n.label) is ready to merge.\(if $n.train.after then " It is stacked on \($n.train.after | split("!") | last), so merge that first." else "" end)"}),
             (select($n.pipeline == "failed" and $p.pipeline != "failed") | {type: "failed", text: "Pipeline failed on \($n.label)."}),
             (($p.notes | map(.id)) as $old
              | [$n.notes[] | select(.id as $i | $old | index([$i]) | not)] as $fresh
