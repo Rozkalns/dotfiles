@@ -119,7 +119,7 @@ flowchart TD
 - **Only the postable body sits between marker and `---`.** No scaffolding labels (`**Inline thread text:**`), no "do not paste into GitLab" guards — they post verbatim. Human-only analysis goes *above* the marker, or in a clearly fenced marker-less section.
 - **Body is plain text — never `>` blockquote.** A `> `-prefixed body renders as a GitLab quote block (reads as if quoting someone) and posts verbatim. Write the body as plain paragraphs and fenced code, not quotes.
 - **Marker-less findings are skipped by the parser** — safe for review-only notes. 🌟 Great Code and any "review-only, no thread" item carry no `📍` and never post (see the Great Code template, which uses a plain `File:` line).
-- **Long-form / design notes → standalone summary note**, not an inline finding. Write it without a `📍`, post via `/mr-threads`' `create` action, and keep a clean copy in a sibling `mr-<n>.summary-note.md`.
+- **Long-form / design notes → their own general thread**, not an inline finding and not a summary. Write each without a `📍` and post it via `/mr-threads`' `create --thread` action, after asking.
 
 Each finding template below ends with `---` for this reason.
 
@@ -273,23 +273,12 @@ The `📍 **Start thread on:**` line in each finding already indicates where to 
 
 ## Summary Comment Format
 
-The summary and any long-form design notes are **not** inline findings — they carry no `📍` marker. Save the clean copy to a sibling `mr-<n>.summary-note.md` and post it as a standalone note via `/mr-threads`' `create` action (after user approval). Keeping it marker-less guarantees the inline parser never picks it up.
+**Write a summary only when nothing else is posted.** When the review has threads – changes to request or questions to ask – the threads are the review: no summary, no recap. A summary exists for the opposite case: an approval with no threads, so the approval says something more than "LGTM". Don't offer one otherwise.
 
-**The summary recaps and points — it never repeats an inline thread's content.** If a paragraph here says the same thing as a thread, cut it and name the thread instead. Budget: **~150 words**, and it should be readable without opening the diff.
+The summary carries no `📍` marker, so the inline parser never picks it up. Save the clean copy to a sibling `mr-<n>.summary-note.md` and post it via `/mr-threads`' `create` action (after user approval). Budget: **~80 words**: what the change does well and why it is safe to merge, readable without opening the diff.
 
 ```markdown
-## Review summary
-
-12 files, +320/-130. Two things block merge, both security:
-
-- `Example/Service.php:45` — user input reaches the database as SQL (thread open)
-- `Example/Controller.php:89` — no permission check on a write endpoint (thread open)
-
-Three architectural notes and eight small ones are on their own threads; none blocks.
-
-The DTO named constructors in `Result.php` are worth copying elsewhere — they make invalid states unrepresentable.
-
-⚠️ **Do not merge** until the two above are resolved.
+Approving. Moving the 24 call sites one by one, each with a reason in the description, keeps the Sentry quota reviewable, and the recording-transport test kit checks the event that is really sent. No flag is needed: rollback is a revert.
 ```
 
-Drop the severity-count table unless the reviewer explicitly wants one — counts tell the author how much work is coming, not what it is, and they push the actual findings below the fold.
+Long-form design notes with no code line to anchor to are not a summary: post each as its own general thread (`create --thread`), after asking.

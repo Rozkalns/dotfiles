@@ -122,7 +122,7 @@ Gotchas:
 
 ## Standalone Notes and Summaries
 
-Post a general (non-inline) MR comment — e.g. a review summary:
+Post a general (non-inline) MR comment — e.g. a point with no code line to anchor to:
 
 ```bash
 uv run python3 {baseDir}/scripts/manage-mr-notes.py <MR> create --thread --file <PATH>   # resolvable thread (preferred)
@@ -130,7 +130,7 @@ uv run python3 {baseDir}/scripts/manage-mr-notes.py <MR> create --file <PATH>   
 uv run python3 {baseDir}/scripts/manage-mr-notes.py <MR> create "Quick one-line note"
 ```
 
-Prefer `--thread` for anything the author is expected to act on and tick off — a plain note can't be resolved. Add `--draft` to stage the note as part of a pending review instead of publishing immediately (recommended for review summaries, so the summary submits together with the inline drafts). Write the body as plain text — no leading `>` blockquote markup.
+Prefer `--thread` for anything the author is expected to act on and tick off — a plain note can't be resolved. Add `--draft` to stage the note as part of a pending review instead of publishing immediately. A review summary is only for an approval with no threads (`task-code-review` → *Summary Comment Format*); never stage one next to inline findings. Write the body as plain text — no leading `>` blockquote markup.
 
 ## Listing: Notes vs Discussions
 

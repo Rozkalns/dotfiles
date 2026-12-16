@@ -298,7 +298,7 @@ A thread is **a request for change addressed to someone, tracked until it is res
 
 Give every finding an explicit disposal line in the review file, and **omit the `📍` marker** from anything not being posted — that is what makes `/mr-threads` skip it. Findings that stay unposted keep their full analysis in the file; the file is the record either way.
 
-**No summary note on your own MR.** A summary must not repeat what the threads already say (see *Summary Comment Format*), and with no merge verdict to give and no reviewer to brief, nothing is left for it to carry. Post one only when reviewing someone else's work.
+**No summary note on your own MR.** With no approval to give, a summary has nothing to carry (see *Summary Comment Format* in `references/output-format.md`).
 
 ## Reviewing another developer's MR: posting AI comments as your own is a banned practice
 
@@ -335,8 +335,8 @@ Boundary: `task-code-review` = code analysis; `/mr-threads` = all GitLab thread 
 When the operator approves posting, **default to staging the findings as a pending DRAFT review — do not publish them.** The point is that the human reviewer submits the verdict (Comment / Approve / Request changes) from the GitLab UI after seeing the batched review. Concretely:
 
 - **New findings** → staged draft inline threads (`/mr-threads`' default — no `--publish`). **Do not** run `draft-publish`; leave them staged for the operator to submit.
-- **Summary** → a staged **draft thread**, not a plain note (`/mr-threads` `create --draft --thread`) so it submits in the same review and stays resolvable. Prefer threads over notes for anything the author should act on.
-- **No duplication.** Put the detail in the inline thread; the summary is a recap that *points at* the inline thread ("details in the thread on `file`"), never a second copy of the same paragraph. If a finding maps to a known `docs/backlog/` item, link it (and prefer enriching the relevant existing thread over opening a parallel one).
+- **No summary when there are threads.** The threads are the review. A summary is written only for an approval with nothing to post, so it isn't a bare "LGTM" – see *Summary Comment Format* in `references/output-format.md`.
+- **No duplication.** If a finding maps to a known `docs/backlog/` item, link it, and prefer enriching the relevant existing thread over opening a parallel one.
 - **The one published exception is housekeeping:** replying to and resolving *already-addressed prior threads* during a re-review (see the Re-Review Workflow). Those are direct actions, not part of the staged-draft batch — the author has already fixed them and they just need closing.
 
 Only publish new findings immediately when the operator explicitly asks for live comments.
@@ -402,7 +402,7 @@ When walking back a stance already posted, reply-and-resolve rather than editing
 
 ### Summary comments
 
-Post the overall summary as a standalone note **through `/mr-threads`** (its `create` action), only after user approval — never via a bare `glab mr note create`. For long summaries, post from a file rather than an inline string.
+Only for an approval with no threads (see *Summary Comment Format* in `references/output-format.md`). Post it as a standalone note **through `/mr-threads`** (its `create` action, from a file), only after user approval — never via a bare `glab mr note create`.
 
 ### When raw `glab` is acceptable
 

@@ -75,11 +75,7 @@ Present each comment to the user one at a time. For each comment:
 
 ## Step 4: Summary and Submit
 
-After all comments, summarize: "Staged X/Y drafts (Z skipped)." Optionally stage a review summary as a draft thread so it submits in the same review:
-
-```bash
-uv run python3 {baseDir}/scripts/manage-mr-notes.py <MR> create --draft --thread --file summary.md
-```
+After all comments, summarize: "Staged X/Y drafts (Z skipped)." Don't stage a review summary next to the threads: the threads are the review. A summary note is only for an approval with nothing to post (rule: *Summary Comment Format* in `task-code-review`'s `references/output-format.md`).
 
 **Audit the staged drafts before handing over to submit.** Any draft pairing a real `new_path` with a null `line_code` will 500 the publish *and* partially commit it, so it must be fixed or removed first:
 
