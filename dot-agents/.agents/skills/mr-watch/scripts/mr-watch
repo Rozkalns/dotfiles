@@ -84,7 +84,10 @@ norm_ref() {
   elif [[ $r =~ ^[^!#]+[!#][0-9]+$ ]]; then
     echo "$r"
   elif [[ $r =~ ^([!#])([0-9]+)$ ]]; then
-    echo "$(origin_repo)${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+    # origin_repo's die only leaves its own subshell, so pass its failure on
+    local sep="${BASH_REMATCH[1]}" num="${BASH_REMATCH[2]}" repo
+    repo=$(origin_repo) || exit 1
+    echo "$repo$sep$num"
   else
     die "not an MR reference: $r (use group/project!123, owner/repo#123, !123, #123 or a URL)"
   fi
@@ -122,7 +125,7 @@ discover() {
         jq -r '.[] | select(.draft|not) | "\(.references.full)\tteam"' <<<"$out"
       done
       # open MRs I commented on in the last 14 days, so drafts left there get a reminder
-      if [[ $(conf '.watch.commented_mrs // true') == true ]]; then
+      if [[ $(conf '.watch.commented_mrs | if . == null then true else . end') == true ]]; then
         local ev pid iids
         ev=$(glab api --paginate "events?action=commented&after=$(date -v-14d +%F)&per_page=100") || return 1
         while IFS=$'\t' read -r pid iids; do
@@ -455,7 +458,10 @@ poll() {
                     and $n.me_review_pending != false
                     and ($p == null or ($p.me_reviewer | not)))
              | {type: "review", text: "\($n.author_name) asked you to review \($n.label). Worth a look."}),
-            push($n; $p)
+            push($n; $p),
+            # with drafts pending, the drafts sentence below says the merge instead
+            (select($p != null and $p.state == "open" and $n.state == "merged" and ($n.drafts // 0) == 0)
+             | {type: "merged", text: "\($n.label) is merged."})
           elif $n.role == "team" then
             # an author added since the last tick: their open MRs are not news
             select($n.state == "open" and $p == null
