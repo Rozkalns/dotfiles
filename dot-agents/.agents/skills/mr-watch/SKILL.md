@@ -72,7 +72,14 @@ Settings the CLI doesn't change (`speak_hours`, `interval_minutes`, `forges`, `o
 
 ## Hotkey for "again"
 
-`raycast/mr-watch-again.sh` is a Raycast script command. To set it up once: Raycast Settings → Extensions → + → Add Script Directory → pick `~/.dotfiles/dot-agents/.agents/skills/mr-watch/raycast`. Then give "Repeat Last MR Update" a hotkey.
+`raycast/mr-watch-again.sh` is a Raycast script command that runs `mr-watch again`. Raycast keeps the folder, alias and hotkey in its own settings, not in the dotfiles, so set them up once on each Mac:
+
+1. Raycast Settings → **Script Commands** → **+** next to **Script Folders**.
+2. In the folder picker, press ⌘⇧G and paste `~/.dotfiles/dot-agents/.agents/skills/mr-watch/raycast` (`.dotfiles` is hidden).
+3. "Repeat Last MR Update" appears under **Script Commands**. If not, run **Reload Script Commands**.
+4. On its row, set the **Alias** `again` and, if wanted, a **Hotkey**.
+
+Root search matches the title and the alias, not the file name: "again" finds it only through the alias.
 
 ## When something looks wrong
 
