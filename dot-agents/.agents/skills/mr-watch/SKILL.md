@@ -13,7 +13,7 @@ mr-watch quiet [60m|2h|off]  # mute on top of the speaking hours
 mr-watch status              # poll now (~10 s), print and speak what's up
 mr-watch list                # what is watched, from the last poll; instant, no speech
 mr-watch list --json         # every entry as JSON, finished ones from the last 14 days too
-mr-watch get <ref> [--fresh] # one MR's entry as JSON; --fresh polls it first when it is stale
+mr-watch get <ref> [--fresh] # one MR's entry as JSON; --fresh polls an open MR first, now
 mr-watch again               # say the last message again, with its time
 mr-watch add <ref>…          # watch an MR
 mr-watch pick <ref> comment|approve|changes  # the submit option draft reminders name; also watches the MR
@@ -29,7 +29,7 @@ The script is `scripts/mr-watch`, also on PATH as `mr-watch` through `~/.dotfile
 
 The state file (`~/.local/state/mr-watch/state.json`) is the single source for MR status. Don't state an MR's status from memory, and don't call `glab` or `gh` for it. Ask mr-watch instead:
 
-- `mr-watch get <ref> --fresh` before you say anything about one MR. It prints the entry as JSON (`state`, `ready`, `approvers`, `pipeline`, `drafts`, `polled_at`, `last_poll` and more). `--fresh` polls that MR first when its entry is older than the poll interval. It says nothing aloud. An MR it doesn't know yet is added as an extra and fetched.
+- `mr-watch get <ref> --fresh` before you say anything about one MR. It prints the entry as JSON (`state`, `ready`, `approvers`, `pipeline`, `drafts`, `polled_at`, `last_poll` and more). `--fresh` polls an open MR first, however recent its entry, so run it again right after your own approval, reply, resolve or push. It says nothing aloud. An MR it doesn't know yet is added as an extra and fetched.
 - `mr-watch list --json` for all of them.
 - A merged or closed MR stays in the state for 14 days, with its final `state` and `finished_at` (epoch), so "is it merged?" has an answer. It is not polled again.
 

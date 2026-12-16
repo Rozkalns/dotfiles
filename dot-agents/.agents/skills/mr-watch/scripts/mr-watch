@@ -664,11 +664,11 @@ cmd_list() {
   print_list
 }
 
-# Is the entry missing, or open and polled more than one poll interval ago? Finished MRs are
-# never polled again. Uses STATE_JSON.
-mr_stale() {
-  jq -e --arg r "$1" --argjson t "$(now)" --argjson iv "$(conf .interval_minutes)" '
-    .mrs[$r] as $e | $e == null or ($e.state == "open" and (($e.polled_at // 0) < $t - $iv * 60))' \
+# Must `get` fetch the MR? Yes when the entry is missing, or open and last polled before $2 (epoch;
+# 0 = only when missing). Finished MRs are never polled again. Uses STATE_JSON.
+needs_poll() {
+  jq -e --arg r "$1" --argjson since "$2" '
+    .mrs[$r] as $e | $e == null or ($e.state == "open" and (($e.polled_at // 0) < $since))' \
     <<<"$STATE_JSON" >/dev/null
 }
 
@@ -677,15 +677,13 @@ mr_stale() {
 # twice), and the next tick compares against that, so an approval, comment or push that happens
 # before the next tick is still said then, once. The tick's own snapshot has no .base.
 refresh_one() {
-  local ref="$1" fresh="$2" forge me snap i
+  local ref="$1" since="$2" forge me snap i
   [[ -f $STATE ]] || die "no state yet; run: mr-watch status"
   for ((i = 0; i < 60; i++)); do with_lock && break; sleep 1; done
   (( i < 60 )) || die "a poll is still running after 60 s; try again"
   STATE_JSON=$(load_state)
   # a tick may have fetched it while this waited for the lock
-  if [[ $(jq -r --arg r "$ref" '.mrs[$r] != null' <<<"$STATE_JSON") == true ]]; then
-    { $fresh && mr_stale "$ref"; } || return 0
-  fi
+  needs_poll "$ref" "$since" || return 0
   forge=$(forge_of "$ref")
   me=$(me_of "$forge") && [[ -n $me ]] || die "cannot reach $forge to fetch $ref"
   snap=$("fetch_$forge" "$ref" "$me") && [[ -n $snap ]] || die "could not fetch $ref"
@@ -717,9 +715,13 @@ cmd_get() {
   ref=$(norm_ref "$ref") || exit 1
   [[ $ref =~ ^[^!#]+[!#][0-9]+$ ]] || exit 1
   STATE_JSON=$(load_state)
-  # an unknown MR is added to the watch list as an extra and fetched, with or without --fresh
-  if mr_stale "$ref" && { $fresh || [[ $(jq -r --arg r "$ref" '.mrs[$r] != null' <<<"$STATE_JSON") != true ]]; }; then
-    refresh_one "$ref" "$fresh"
+  # an unknown MR is added to the watch list as an extra and fetched, with or without --fresh.
+  # --fresh fetches an open MR now, whatever its age: a tool asks right after its own approval,
+  # reply or push, and an entry polled a minute earlier would not show it.
+  local since=0
+  $fresh && since=$(now)
+  if needs_poll "$ref" "$since"; then
+    refresh_one "$ref" "$since"
   fi
   jq --arg r "$ref" '. as $s | .mrs[$r] | del(.base) | . + {last_poll: ($s.last_poll // null)}' <<<"$STATE_JSON"
 }
@@ -886,8 +888,8 @@ mr-watch – spoken GitLab MR and GitHub PR updates
   mr-watch status              poll now, print and speak what's up
   mr-watch list [--json]       print what is watched, from the last poll (no network, no speech);
                                --json: every entry, finished ones from the last 14 days included
-  mr-watch get <ref> [--fresh] print one MR's entry as JSON; --fresh polls it first when it is older
-                               than the poll interval (unknown MRs are added as extra and fetched)
+  mr-watch get <ref> [--fresh] print one MR's entry as JSON; --fresh polls an open MR first, now
+                               (unknown MRs are added as extra and fetched)
   mr-watch again               say the last message again, with its time
   mr-watch add <ref>…          watch an MR (group/project!123, owner/repo#123, !123, #123, URL)
   mr-watch pick <ref> comment|approve|changes
