@@ -77,6 +77,18 @@ Generic rules for each review area. A project overlay (see *Project overlay* in 
 - Readable test names communicating intent
 - Excessive mocking is a design smell – refactor the code
 
+### Mutation check for new tests
+
+A green test proves nothing until it has failed once. For the tests the diff adds or changes, break the covered code by hand and see whether the tests notice.
+
+1. **Scope.** Only tests the diff adds or changes. Only when the test runner can be used (the project overlay or `AGENTS.md` says how, for example in a container). Otherwise skip it and say so.
+2. **Breaks.** Make 5–15 small breaks of the code those tests cover: invert a condition, change a constant or a boundary, drop a line or a call, swap a sort key, return early.
+3. **Isolation.** Run the tests once per break, in a scratch copy of the MR ref (`git archive refs/mr/<N> | tar -x -C <scratch>`). Never in the work tree.
+4. **Report** a table: break, caught or survived, and the reason for each survivor (fixture order hides a sort tiebreak, only the "direct" case is asserted, a retry count is never asserted). The fix for a survivor is a better fixture or assertion, posted in the test thread.
+5. **Dead code is a separate case.** A redundant line (for example a no-op `array_values`) survives by nature. The finding is "remove it", not "add a test".
+
+Later, a real mutation tool (Infection for PHP, Stryker for JS) can replace the hand-made breaks.
+
 ## Performance
 
 - No N+1 queries – batch-load, don't query per row in a loop. Check whether a per-row read is actually cached before flagging it

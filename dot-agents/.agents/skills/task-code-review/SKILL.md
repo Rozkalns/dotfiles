@@ -165,7 +165,7 @@ Exclude merge commits (`Merge branch...`). Report as a `## Commit Messages` sect
    - Conventions (PER 3.0 / project standards)
    - Comment value (does every added comment carry load — see below)
    - Immutability & extension (`final` / `readonly` opportunities on new classes)
-   - Test coverage
+   - Test coverage (includes the mutation check for new tests – see *Tests* in `references/coding-standards-checklist.md`)
 
    **Comment value is a per-comment check, not a vibe.** For *every* comment the diff adds, strike it and ask whether a competent reader gets the code wrong without it. If no, it is noise — flag it. The two recurring failures: **restating the code** (`// increment the counter`), and **justification prose** — why the decision was right, what alternative was rejected, what the evidence was. That belongs in the MR description and the commit message, where it stays accurate; in the source it goes stale at the first refactor and pads every future diff. This is now the dominant comment failure mode because generated code sprays plausible-sounding commentary by default and nothing downstream consumes it. **The remedy differs by comment kind.** An inline comment that fails the test gets cut. A class or public-method docblock — anything feeding a generated docs site — gets **reworded, never removed**: question what it says and tighten it, but deleting the block deletes a section of the generated docs. So the finding is "reword this paragraph down to the invariant", not "drop this docblock", and the rationale moves to the MR/commit *with a shorter description left behind*. See *Comments* in `references/coding-standards-checklist.md` for the full split.
 
