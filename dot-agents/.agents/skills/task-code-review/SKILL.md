@@ -341,7 +341,7 @@ When the operator approves posting, **default to staging the findings as a pendi
 
 Only publish new findings immediately when the operator explicitly asks for live comments.
 
-**Staged drafts are invisible until submitted, so remind the operator.** End the session with a line of its own: "⏳ N drafts on !<MR> are NOT submitted – open the MR, click Submit review and pick **<option>**: <one-line reason>."
+**Staged drafts are invisible until submitted, so remind the operator – once.** Right after staging, write a line of its own: "⏳ N drafts on !<MR> are NOT submitted – open the MR, click Submit review and pick **<option>**: <one-line reason>." Never repeat it in a later message: from then on mr-watch, when installed, owns the reminder. Any later statement about drafts, approvals or MR state needs a fresh check first (`mr-watch get <ref> --fresh`, else `manage-mr-notes.py <MR> draft-list`), quoted in the answer.
 
 **Recommend the submit option** – never list Comment / Approve / Request changes without saying which one. Pick from the Step 7 recommendation and the posted text:
 

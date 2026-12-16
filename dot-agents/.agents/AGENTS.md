@@ -24,6 +24,7 @@ From the [Agile Manifesto](https://agilemanifesto.org/) with its [principles](ht
 - **Stop and check in** instead of pressing on: after **two failed attempts** at the same fix, at the **end of a phase** of a multi-phase task, or when the planned approach turns out to be wrong. Report what was learned; don't quietly try a third thing.
 - **Measure before optimising, and re-measure after.** State the number being improved and the number achieved. A prediction is not a result — and the first thing worth checking is whether the thing you were asked to optimise is actually the bottleneck.
 - **Verify before claiming.** Run the command and quote its output. Say explicitly when a check was skipped, or when a claim is inferred rather than observed.
+  - State outside the session (an MR, a ticket, a pipeline) is checked again before a later message states it. What was true earlier in the session is not evidence. For merge requests, ask `mr-watch get <ref> --fresh`: its state file is the single source for merged, approved, drafts pending and pipeline.
 - **A test must be able to fail.** Before trusting a green test, ask: would it fail if the code under test were broken? A trivial first test is a fine TDD step only if you saw it go red, and it is a start, not the finish.
   - Pick inputs where right and wrong code give different results: rounding needs a value with a fraction, and "missing" must not look the same as "empty".
   - When a test double returns a fixed answer, also assert what it received.
