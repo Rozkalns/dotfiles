@@ -36,7 +36,7 @@ When the user pastes a merge order (for example "Merge order: !7360 → !7327 �
 Every forge in `forges` whose CLI (`glab`, `gh`) is logged in. The forges are detected when the config is first created. It watches:
 
 - the user's own open, non-draft MRs;
-- MRs where the user is a reviewer;
+- MRs where the user is a reviewer, and the extra MRs added by hand. A new push by the author is said ("Anna pushed to 7412 after your review."). CI commits marked `[ci skip]` or `ci.skip` don't count;
 - open, non-draft MRs by the teammates in `watch.authors` (`{"gitlab": ["username", …], "github": [...]}`). Only the new MR is said ("Anna opened a new MR, 7412."), nothing after it. If the author adds the user as a reviewer, it becomes a normal review request. A newly added author's MRs that are already open are not announced;
 - open GitLab MRs the user commented on in the last 14 days, so drafts left there get a reminder. Only the draft reminder is said for these (`commented_mrs`, on by default);
 - extra MRs and chains added with the CLI.

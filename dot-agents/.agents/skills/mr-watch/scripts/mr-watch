@@ -148,9 +148,17 @@ discover() {
   esac
 }
 
+# Commits that CI pushes onto an MR head, not the author: "[ci skip]", "[skip ci]", "ci.skip".
+SKIP_RE='ci[ ._-]?skip|skip[ ._-]ci'
+
+# last poll's head sha and review sha for a ref: prints "head<TAB>sha" (both may be empty)
+prev_heads() {
+  jq -r --arg r "$1" '.mrs[$r] // {} | "\(.head // "")\t\(.sha // "")"' <<<"$STATE_JSON"
+}
+
 # prints one normalized snapshot as JSON
 fetch_gitlab() {
-  local ref="$1" me="$2" proj iid enc mr ap notes rv dr
+  local ref="$1" me="$2" proj iid enc mr ap notes rv dr head sha prev_head prev_sha commits
   proj=${ref%!*}; iid=${ref##*!}
   enc=$(jq -rn --arg s "$proj" '$s|@uri')
   mr=$(glab api "projects/$enc/merge_requests/$iid") || return 1
@@ -159,8 +167,22 @@ fetch_gitlab() {
   rv=$(glab api "projects/$enc/merge_requests/$iid/reviewers") || return 1
   # only my own drafts are visible; on a failed read the last count is kept (null here)
   dr=$(glab api "projects/$enc/merge_requests/$iid/draft_notes" 2>/dev/null) || dr=null
+  # head is the raw head sha. sha is the newest commit that is not a CI skip commit, which is
+  # what "the author pushed" means. The commit list is read only when the head moved. When it
+  # can't be read, the old pair is kept so the next poll tries again.
+  head=$(jq -r '.sha // empty' <<<"$mr")
+  IFS=$'\t' read -r prev_head prev_sha < <(prev_heads "$ref")
+  if [[ $head == "$prev_head" ]]; then
+    sha=$prev_sha
+  elif commits=$(glab api "projects/$enc/merge_requests/$iid/commits?per_page=20") \
+       && sha=$(jq -r --arg re "$SKIP_RE" '[.[] | select("\(.title)\n\(.message)" | test($re; "i") | not)][0].id // empty' <<<"$commits") \
+       && [[ -n $sha ]]; then
+    :
+  else
+    head=$prev_head; sha=$prev_sha
+  fi
   jq -n --arg ref "$ref" --arg me "$me" --argjson mr "$mr" --argjson ap "$ap" --argjson notes "$notes" --argjson rv "$rv" \
-    --argjson dr "$dr" '
+    --argjson dr "$dr" --arg head "$head" --arg sha "$sha" '
     def first: split(" ")[0];
     def is_bot: (.bot // false) or (.username | test("bot"; "i"));
     ($mr.state | if . == "opened" then "open" else . end) as $st
@@ -169,6 +191,8 @@ fetch_gitlab() {
     | {
         ref: $ref, num: ($mr.iid | tostring), state: $st, title: $mr.title,
         author: $mr.author.username, author_name: ($mr.author.name | first),
+        mine: ($mr.author.username == $me),
+        head: (if $head == "" then null else $head end), sha: (if $sha == "" then null else $sha end),
         approvers: ([$ap.approved_by[].user | select(.username != $me) | .name | first] | sort),
         i_approved: any($ap.approved_by[]; .user.username == $me),
         approved_count: ($ap.approved_by | length),
@@ -192,10 +216,22 @@ fetch_gitlab() {
 }
 
 fetch_github() {
-  local ref="$1" me="$2" repo num pr
+  local ref="$1" me="$2" repo num pr head sha prev_head prev_sha commits
   repo=${ref%#*}; num=${ref##*#}
-  pr=$(gh pr view "$num" -R "$repo" --json number,state,isDraft,title,author,latestReviews,reviews,mergeStateStatus,statusCheckRollup,comments,reviewRequests) || return 1
-  jq -n --arg ref "$ref" --arg me "$me" --argjson pr "$pr" '
+  pr=$(gh pr view "$num" -R "$repo" --json number,state,isDraft,title,author,latestReviews,reviews,mergeStateStatus,statusCheckRollup,comments,reviewRequests,headRefOid) || return 1
+  # head and sha as in fetch_gitlab; the commit list comes oldest first
+  head=$(jq -r '.headRefOid // empty' <<<"$pr")
+  IFS=$'\t' read -r prev_head prev_sha < <(prev_heads "$ref")
+  if [[ $head == "$prev_head" ]]; then
+    sha=$prev_sha
+  elif commits=$(gh pr view "$num" -R "$repo" --json commits) \
+       && sha=$(jq -r --arg re "$SKIP_RE" '[.commits[] | select("\(.messageHeadline)\n\(.messageBody)" | test($re; "i") | not)] | last.oid // empty' <<<"$commits") \
+       && [[ -n $sha ]]; then
+    :
+  else
+    head=$prev_head; sha=$prev_sha
+  fi
+  jq -n --arg ref "$ref" --arg me "$me" --argjson pr "$pr" --arg head "$head" --arg sha "$sha" '
     def who: (.name // "" | if . == "" then null else split(" ")[0] end) // .login;
     def is_bot: .login | test("\\[bot\\]$|bot$"; "i");
     ($pr.state | ascii_downcase) as $st
@@ -204,6 +240,8 @@ fetch_github() {
     | {
         ref: $ref, num: ($pr.number | tostring), state: $st, title: $pr.title,
         author: $pr.author.login, author_name: ($pr.author | who),
+        mine: ($pr.author.login == $me),
+        head: (if $head == "" then null else $head end), sha: (if $sha == "" then null else $sha end),
         approvers: ([$pr.latestReviews[] | select(.state == "APPROVED") | .author
                      | select(.login != $me) | who] | sort),
         i_approved: any($pr.latestReviews[]; .state == "APPROVED" and .author.login == $me),
@@ -373,16 +411,22 @@ poll() {
 
   EVENTS=$(jq -n --argjson prev "$(jq '.mrs // {}' <<<"$STATE_JSON")" --argjson cur "$snaps" \
     --argjson first "$first_run" --slurpfile c "$CONF" --argjson seeded "$(jq '.authors_seeded // []' <<<"$STATE_JSON")" '
+    # the author pushed a new commit (CI skip commits do not count); nothing without an old sha
+    def push($n; $p):
+      select($n.state == "open" and ($n.mine | not) and $p != null
+             and $p.sha != null and $n.sha != null and $n.sha != $p.sha)
+      | {type: "push", text: "\($n.author_name) pushed to \($n.label) after your review."};
     def names: if length == 1 then .[0] elif length == 2 then "\(.[0]) and \(.[1])"
                else (.[:-1] | join(", ")) + " and " + .[-1] end;
     $c[0].watch.chains as $chains
     | if $first then [] else
       [ $cur | to_entries[] | .key as $ref | .value as $n | $prev[$ref] as $p
         | if $n.role == "review" then
-            select($n.state == "open" and ($n.i_approved | not) and $n.me_reviewer != false
-                   and $n.me_review_pending != false
-                   and ($p == null or ($p.me_reviewer | not)))
-            | {type: "review", text: "\($n.author_name) asked you to review \($n.label). Worth a look."}
+            (select($n.state == "open" and ($n.i_approved | not) and $n.me_reviewer != false
+                    and $n.me_review_pending != false
+                    and ($p == null or ($p.me_reviewer | not)))
+             | {type: "review", text: "\($n.author_name) asked you to review \($n.label). Worth a look."}),
+            push($n; $p)
           elif $n.role == "team" then
             # an author added since the last tick: their open MRs are not news
             select($n.state == "open" and $p == null
@@ -414,6 +458,7 @@ poll() {
                 else " All approvals in." end) as $count
              | if ($new | length) == 1 then {type: "approval", n: 1, text: "New approval on \($n.label) from \($new[0]).\($count)"}
                else {type: "approval", n: ($new | length), text: "\($new | names) approved \($n.label).\($count)"} end),
+            (select($n.role == "extra") | push($n; $p)),
             (select($n.ready and ($p.ready | not)) | {type: "ready", text: "\($n.label) is ready to merge."}),
             (select($n.pipeline == "failed" and $p.pipeline != "failed") | {type: "failed", text: "Pipeline failed on \($n.label)."}),
             (($p.notes | map(.id)) as $old
@@ -509,6 +554,7 @@ catch_up_text() {
           elif .type == "merged" then plural(.n; "merge"; "merges")
           elif .type == "failed" then plural(.n; "failed pipeline"; "failed pipelines")
           elif .type == "review" then plural(.n; "review request"; "review requests")
+          elif .type == "push" then plural(.n; "push"; "pushes")
           elif .type == "opened" then plural(.n; "new team MR"; "new team MRs")
           elif .type == "ready" then "\(.n) ready to merge"
           elif .type == "drafts" then plural(.n; "reminder about unsubmitted drafts"; "reminders about unsubmitted drafts")
