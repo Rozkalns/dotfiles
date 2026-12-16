@@ -184,6 +184,7 @@ fetch_gitlab() {
   jq -n --arg ref "$ref" --arg me "$me" --argjson mr "$mr" --argjson ap "$ap" --argjson notes "$notes" --argjson rv "$rv" \
     --argjson dr "$dr" --arg head "$head" --arg sha "$sha" '
     def first: split(" ")[0];
+    def iso_epoch: if . == null then null else (try (sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch null) end;
     def is_bot: (.bot // false) or (.username | test("bot"; "i"));
     ($mr.state | if . == "opened" then "open" else . end) as $st
     | ($mr.head_pipeline.status // null) as $p
@@ -193,6 +194,7 @@ fetch_gitlab() {
         author: $mr.author.username, author_name: ($mr.author.name | first),
         mine: ($mr.author.username == $me),
         head: (if $head == "" then null else $head end), sha: (if $sha == "" then null else $sha end),
+        finished_at: (if $st == "open" then null else ($mr.merged_at // $mr.closed_at | iso_epoch) end),
         approvers: ([$ap.approved_by[].user | select(.username != $me) | .name | first] | sort),
         i_approved: any($ap.approved_by[]; .user.username == $me),
         approved_count: ($ap.approved_by | length),
@@ -218,7 +220,7 @@ fetch_gitlab() {
 fetch_github() {
   local ref="$1" me="$2" repo num pr head sha prev_head prev_sha commits
   repo=${ref%#*}; num=${ref##*#}
-  pr=$(gh pr view "$num" -R "$repo" --json number,state,isDraft,title,author,latestReviews,reviews,mergeStateStatus,statusCheckRollup,comments,reviewRequests,headRefOid) || return 1
+  pr=$(gh pr view "$num" -R "$repo" --json number,state,isDraft,title,author,latestReviews,reviews,mergeStateStatus,statusCheckRollup,comments,reviewRequests,headRefOid,mergedAt,closedAt) || return 1
   # head and sha as in fetch_gitlab; the commit list comes oldest first
   head=$(jq -r '.headRefOid // empty' <<<"$pr")
   IFS=$'\t' read -r prev_head prev_sha < <(prev_heads "$ref")
@@ -232,6 +234,7 @@ fetch_github() {
     head=$prev_head; sha=$prev_sha
   fi
   jq -n --arg ref "$ref" --arg me "$me" --argjson pr "$pr" --arg head "$head" --arg sha "$sha" '
+    def iso_epoch: if . == null then null else (try (sub("\\.[0-9]+"; "") | fromdateiso8601) catch null) end;
     def who: (.name // "" | if . == "" then null else split(" ")[0] end) // .login;
     def is_bot: .login | test("\\[bot\\]$|bot$"; "i");
     ($pr.state | ascii_downcase) as $st
@@ -242,6 +245,7 @@ fetch_github() {
         author: $pr.author.login, author_name: ($pr.author | who),
         mine: ($pr.author.login == $me),
         head: (if $head == "" then null else $head end), sha: (if $sha == "" then null else $sha end),
+        finished_at: (if $st == "open" then null else ($pr.mergedAt // $pr.closedAt | iso_epoch) end),
         approvers: ([$pr.latestReviews[] | select(.state == "APPROVED") | .author
                      | select(.login != $me) | who] | sort),
         i_approved: any($pr.latestReviews[]; .state == "APPROVED" and .author.login == $me),
@@ -335,6 +339,9 @@ poll() {
   local first_run=false forge me roles='{}' snaps='{}' down='{}' line ref role snap
   [[ -f "$STATE" ]] || first_run=true
   STATE_JSON=$(load_state)
+  # the snapshot events compare against: `get --fresh` keeps the last tick's one under .base
+  local PREV
+  PREV=$(jq '(.mrs // {}) | map_values(.base // .)' <<<"$STATE_JSON")
 
   local forges
   forges=$(conf '.forges[]')
@@ -356,6 +363,17 @@ poll() {
     done <<<"$found"
   done
 
+  # Finished MRs are kept for 14 days and not polled again, unless the search finds them open
+  # again. Chain members stay while their chain does.
+  local disc="$roles" kept
+  kept=$(jq -c --argjson disc "$disc" --argjson t "$(now)" --slurpfile c "$CONF" '
+    ($c[0].watch.chains | add // []) as $chained
+    | ($c[0].watch.ignore) as $ign
+    | (.mrs // {}) | with_entries(. as $e | select(($e.value.state == "merged" or $e.value.state == "closed")
+                                  and $disc[$e.key] == null and ($ign | index([$e.key]) | not)
+                                  and (($e.value.finished_at // $e.value.polled_at // $t) > $t - 1209600
+                                       or ($chained | index($e.key) != null))))' <<<"$STATE_JSON")
+
   # extra MRs, chains, and open MRs from the last tick (to catch the merge)
   roles=$(jq --slurpfile c "$CONF" --argjson s "$STATE_JSON" '
     . as $r
@@ -363,9 +381,12 @@ poll() {
     | reduce $extra[] as $x ($r; .[$x] = (if .[$x] == null or .[$x] == "commented" then "extra" else .[$x] end))
     | reduce (($s.mrs // {}) | to_entries[] | select(.value.state == "open")) as $e (.; .[$e.key] //= ($e.value.role // "extra"))
     | reduce $c[0].watch.ignore[] as $i (.; del(.[$i]))' <<<"$roles")
+  roles=$(jq --argjson s "$STATE_JSON" --argjson disc "$disc" '
+    reduce (($s.mrs // {}) | to_entries[] | select(.value.state == "merged" or .value.state == "closed") | .key) as $k
+      (.; if $disc[$k] == null then del(.[$k]) else . end)' <<<"$roles")
 
   # fetch all MRs at once, one background job each
-  local tmp i=0 n
+  local tmp i=0 n fetched
   tmp=$(mktemp -d "$STATE_DIR/fetch.XXXXXX")
   while IFS=$'\t' read -r ref role; do
     [[ -z $ref ]] && continue
@@ -382,14 +403,15 @@ poll() {
   for ((n = 1; n <= i; n++)); do
     IFS=$'\t' read -r ref role <"$tmp/$n.ref"
     if [[ -s $tmp/$n.json ]]; then
-      snap=$(cat "$tmp/$n.json")
+      snap=$(cat "$tmp/$n.json"); fetched=true
     else
       [[ $(jq -r --arg f "$(forge_of "$ref")" '.[$f] // false' <<<"$down") == true ]] \
         || echo "mr-watch: could not fetch $ref" >&2
-      snap=$(jq --arg r "$ref" '.mrs[$r] // empty' <<<"$STATE_JSON")
+      snap=$(jq --arg r "$ref" '.mrs[$r] // empty | del(.base)' <<<"$STATE_JSON"); fetched=false
       [[ -z $snap ]] && continue
     fi
-    snaps=$(jq --arg r "$ref" --arg role "$role" --argjson s "$snap" '.[$r] = ($s + {role: $role})' <<<"$snaps")
+    snaps=$(jq --arg r "$ref" --arg role "$role" --argjson s "$snap" --argjson f "$fetched" --argjson t "$(now)" '
+      .[$r] = ($s + {role: $role} + (if $f then {polled_at: $t} else {} end))' <<<"$snaps")
   done
   rm -rf "$tmp"
 
@@ -402,14 +424,21 @@ poll() {
                                      else "\(.value.repo_name) ‹\(.value.num)›" end))' <<<"$snaps")
 
   # my unsubmitted drafts: a failed read keeps the last count; the reminder clock carries over
-  snaps=$(jq --argjson prev "$(jq '.mrs // {}' <<<"$STATE_JSON")" --argjson t "$(now)" '
-    with_entries(.key as $r | ($prev[$r] // {}) as $p
+  snaps=$(jq --argjson prev "$PREV" --argjson t "$(now)" --slurpfile c "$CONF" '
+    ($c[0].watch.chains | add // []) as $chained
+    | with_entries(.key as $r | ($prev[$r] // {}) as $p
       | .value.drafts = (.value.drafts // $p.drafts // 0)
       | if .value.drafts > 0
         then .value.drafts_since = ($p.drafts_since // $t) | .value.drafts_reminded_at = ($p.drafts_reminded_at // null)
-        else .value.drafts_since = null | .value.drafts_reminded_at = null end)' <<<"$snaps")
+        else .value.drafts_since = null | .value.drafts_reminded_at = null end
+      | .value.finished_at = (if .value.state == "open" then null else (.value.finished_at // $p.finished_at // $t) end)
+      # finished long ago and not just seen going from open: not kept, unless it is in a chain
+      | select(.value.state == "open" or $p.state == "open" or ($chained | index($r) != null)
+               or .value.finished_at > $t - 1209600))
+    # finished MRs from earlier polls come along unchanged; they are not fetched or compared again
+    + ($k | map_values(del(.base)))' --argjson k "$kept" <<<"$snaps")
 
-  EVENTS=$(jq -n --argjson prev "$(jq '.mrs // {}' <<<"$STATE_JSON")" --argjson cur "$snaps" \
+  EVENTS=$(jq -n --argjson prev "$PREV" --argjson cur "$snaps" \
     --argjson first "$first_run" --slurpfile c "$CONF" --argjson seeded "$(jq '.authors_seeded // []' <<<"$STATE_JSON")" '
     # the author pushed a new commit (CI skip commits do not count); nothing without an old sha
     def push($n; $p):
@@ -483,7 +512,7 @@ poll() {
   # my unsubmitted draft comments, whatever the MR's role: at most one line per MR per poll.
   # Said on every poll until submitted, with the submit pick from `mr-watch pick` (Comment when none was set).
   local draft_events
-  draft_events=$(jq -n --argjson prev "$(jq '.mrs // {}' <<<"$STATE_JSON")" --argjson cur "$snaps" \
+  draft_events=$(jq -n --argjson prev "$PREV" --argjson cur "$snaps" \
     --argjson first "$first_run" --slurpfile c "$CONF" '
     def comments($n): if $n == 1 then "your draft comment" else "your \($n) draft comments" end;
     def are($n): if $n == 1 then "is" else "are" end;
@@ -617,11 +646,76 @@ print_list() {
 
 cmd_list() {
   init_config
+  if [[ ${1:-} == --json ]]; then
+    # every entry, finished ones kept for 14 days included
+    jq '{last_poll: (.last_poll // null), mrs: [(.mrs // {})[] | del(.base)]}' <<<"$(load_state)"
+    return
+  fi
   [[ -f $STATE ]] || { echo "Nothing polled yet. Run: mr-watch status"; return; }
   local t; t=$(jq -r '.last_poll // 0' "$STATE")
   echo "As of the last poll, $(date -r "$t" '+%H:%M'):"
   echo
   print_list
+}
+
+# Is the entry missing, or open and polled more than one poll interval ago? Finished MRs are
+# never polled again. Uses STATE_JSON.
+mr_stale() {
+  jq -e --arg r "$1" --argjson t "$(now)" --argjson iv "$(conf .interval_minutes)" '
+    .mrs[$r] as $e | $e == null or ($e.state == "open" and (($e.polled_at // 0) < $t - $iv * 60))' \
+    <<<"$STATE_JSON" >/dev/null
+}
+
+# Fetch one MR now and write it into the state, under the lock. It says nothing and emits no
+# event. The entry keeps the last tick's snapshot under .base (the first one wins when this runs
+# twice), and the next tick compares against that, so an approval, comment or push that happens
+# before the next tick is still said then, once. The tick's own snapshot has no .base.
+refresh_one() {
+  local ref="$1" fresh="$2" forge me snap i
+  [[ -f $STATE ]] || die "no state yet; run: mr-watch status"
+  for ((i = 0; i < 60; i++)); do with_lock && break; sleep 1; done
+  (( i < 60 )) || die "a poll is still running after 60 s; try again"
+  STATE_JSON=$(load_state)
+  # a tick may have fetched it while this waited for the lock
+  if [[ $(jq -r --arg r "$ref" '.mrs[$r] != null' <<<"$STATE_JSON") == true ]]; then
+    { $fresh && mr_stale "$ref"; } || return 0
+  fi
+  forge=$(forge_of "$ref")
+  me=$(me_of "$forge") && [[ -n $me ]] || die "cannot reach $forge to fetch $ref"
+  snap=$("fetch_$forge" "$ref" "$me") && [[ -n $snap ]] || die "could not fetch $ref"
+  STATE_JSON=$(jq --arg r "$ref" --argjson s "$snap" --argjson t "$(now)" '
+    .mrs[$r] as $o
+    | ($r | split("[!#]"; null)[0] | split("/") | last) as $repo
+    | .mrs[$r] = ($s + {role: ($o.role // "extra"), polled_at: $t, repo_name: ($o.repo_name // $repo),
+                        label: ($o.label // "\($repo) ‹\($s.num)›"), drafts: ($s.drafts // $o.drafts // 0)}
+        | .drafts_since = (if .drafts > 0 then ($o.drafts_since // $t) else null end)
+        | .drafts_reminded_at = (if .drafts > 0 then ($o.drafts_reminded_at // null) else null end)
+        | .finished_at = (if .state == "open" then null else (.finished_at // $o.finished_at // $t) end)
+        | if $o != null then .base = ($o.base // ($o | del(.base))) else . end)' <<<"$STATE_JSON")
+  conf_set --arg r "$ref" '.watch.mrs = (.watch.mrs + [$r] | unique) | .watch.ignore -= [$r]'
+  save_state "$STATE_JSON"
+}
+
+cmd_get() {
+  local ref="" fresh=false a
+  for a in "$@"; do
+    case "$a" in
+      --fresh) fresh=true ;;
+      -*) die "unknown option: $a" ;;
+      *) [[ -z $ref ]] || die "use: mr-watch get <ref> [--fresh]"; ref=$a ;;
+    esac
+  done
+  [[ -n $ref ]] || die "use: mr-watch get <ref> [--fresh]"
+  init_config
+  use_gitlab_host
+  ref=$(norm_ref "$ref") || exit 1
+  [[ $ref =~ ^[^!#]+[!#][0-9]+$ ]] || exit 1
+  STATE_JSON=$(load_state)
+  # an unknown MR is added to the watch list as an extra and fetched, with or without --fresh
+  if mr_stale "$ref" && { $fresh || [[ $(jq -r --arg r "$ref" '.mrs[$r] != null' <<<"$STATE_JSON") != true ]]; }; then
+    refresh_one "$ref" "$fresh"
+  fi
+  jq --arg r "$ref" '. as $s | .mrs[$r] | del(.base) | . + {last_poll: ($s.last_poll // null)}' <<<"$STATE_JSON"
 }
 
 cmd_status() {
@@ -784,7 +878,10 @@ mr-watch – spoken GitLab MR and GitHub PR updates
   mr-watch on | off            start / stop the LaunchAgent (off survives reboot)
   mr-watch quiet [60m|2h|off]  mute on top of the speaking hours
   mr-watch status              poll now, print and speak what's up
-  mr-watch list                print what is watched, from the last poll (no network, no speech)
+  mr-watch list [--json]       print what is watched, from the last poll (no network, no speech);
+                               --json: every entry, finished ones from the last 14 days included
+  mr-watch get <ref> [--fresh] print one MR's entry as JSON; --fresh polls it first when it is older
+                               than the poll interval (unknown MRs are added as extra and fetched)
   mr-watch again               say the last message again, with its time
   mr-watch add <ref>…          watch an MR (group/project!123, owner/repo#123, !123, #123, URL)
   mr-watch pick <ref> comment|approve|changes
@@ -803,7 +900,8 @@ case "${1:-}" in
   off) cmd_off ;;
   quiet) shift; cmd_quiet "$@" ;;
   status) cmd_status ;;
-  list) cmd_list ;;
+  list) shift; cmd_list "$@" ;;
+  get) shift; cmd_get "$@" ;;
   again) cmd_again ;;
   add) shift; cmd_add "$@" ;;
   pick) shift; cmd_pick "$@" ;;
