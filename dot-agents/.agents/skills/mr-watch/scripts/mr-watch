@@ -42,6 +42,17 @@ init_config() {
 
 conf() { jq -r "$1" "$CONF"; }
 
+# jq defs shared by poll, refresh_one and todo: a review request still waiting on me, and an age
+JQ_DEFS='
+  def waiting: .state == "open" and .role == "review" and (.i_approved | not)
+               and .me_reviewer != false and .me_review_pending != false;
+  def age($t): (($t - .) / 60 | floor) as $m
+    | if $m < 60 then "under an hour"
+      elif $m < 1440 then ($m / 60 | floor) as $h | "\($h) hour\(if $h == 1 then "" else "s" end)"
+      else ($m / 1440 | floor) as $d | "\($d) day\(if $d == 1 then "" else "s" end)" end;
+  def waiting_text($t): "\(.label) from \(.author_name)\(if .review_since then ", " + (.review_since | age($t)) else "" end)";
+'
+
 # launchd doesn't pass on the shell's GITLAB_HOST
 use_gitlab_host() {
   [[ -n ${GITLAB_HOST:-} ]] && return
@@ -440,9 +451,10 @@ poll() {
                                      else "\(.value.repo_name) ‹\(.value.num)›" end))' <<<"$snaps")
 
   # my unsubmitted drafts: a failed read keeps the last count; the reminder clock carries over
-  snaps=$(jq --argjson prev "$PREV" --argjson t "$(now)" --slurpfile c "$CONF" '
+  snaps=$(jq --argjson prev "$PREV" --argjson t "$(now)" --slurpfile c "$CONF" "$JQ_DEFS"'
     ($c[0].watch.chains | add // []) as $chained
     | with_entries(.key as $r | ($prev[$r] // {}) as $p
+      | .value.review_since = (if (.value | waiting) then ($p.review_since // $t) else null end)
       | .value.drafts = (.value.drafts // $p.drafts // 0)
       | if .value.drafts > 0
         then .value.drafts_since = ($p.drafts_since // $t) | .value.drafts_reminded_at = ($p.drafts_reminded_at // null)
@@ -558,6 +570,28 @@ poll() {
   EVENTS=$(jq --argjson d "$draft_events" '. + $d' <<<"$EVENTS")
   snaps=$(jq --argjson d "$draft_events" --argjson t "$(now)" '
     reduce $d[].ref as $r (.; .[$r].drafts_reminded_at = $t)' <<<"$snaps")
+
+  # review requests still waiting on me, said again at the config's review_remind_at times.
+  # A missed time (asleep, poll down) is said at the next poll; two times within an hour are said once.
+  if ! $first_run; then
+    local slot="" s e t_now last
+    t_now=$(now)
+    for s in $(conf '(.review_remind_at // ["09:00", "13:00"])[]'); do
+      e=$(date -j -f "%F %H:%M:%S" "$(date +%F) $s:00" +%s 2>/dev/null) || continue
+      (( e <= t_now )) && [[ -z $slot || $e -gt $slot ]] && slot=$e
+    done
+    last=$(jq -r '.review_reminded_at // 0' <<<"$STATE_JSON")
+    if [[ -n $slot ]] && (( slot > last )); then
+      if (( t_now - last >= 3600 )); then
+        EVENTS=$(jq --argjson cur "$snaps" --argjson t "$t_now" "$JQ_DEFS"'
+          [$cur[] | select(waiting)] | sort_by(.review_since // $t) as $w
+          | if ($w | length) == 0 then .
+            elif ($w | length) == 1 then . + [{type: "review_reminder", text: "Still waiting on your review: \($w[0] | waiting_text($t))."}]
+            else . + [{type: "review_reminder", text: "\($w | length) reviews wait on you: \($w | map(waiting_text($t)) | join("; "))."}] end' <<<"$EVENTS")
+      fi
+      STATE_JSON=$(jq --argjson t "$t_now" '.review_reminded_at = $t' <<<"$STATE_JSON")
+    fi
+  fi
 
   # a forge that goes down or comes back is said once
   local f
@@ -700,13 +734,14 @@ refresh_one() {
   forge=$(forge_of "$ref")
   me=$(me_of "$forge") && [[ -n $me ]] || die "cannot reach $forge to fetch $ref"
   snap=$("fetch_$forge" "$ref" "$me") && [[ -n $snap ]] || die "could not fetch $ref"
-  STATE_JSON=$(jq --arg r "$ref" --argjson s "$snap" --argjson t "$(now)" '
+  STATE_JSON=$(jq --arg r "$ref" --argjson s "$snap" --argjson t "$(now)" "$JQ_DEFS"'
     .mrs[$r] as $o
     | ($r | split("[!#]"; null)[0] | split("/") | last) as $repo
     | .mrs[$r] = ($s + {role: ($o.role // "extra"), polled_at: $t, repo_name: ($o.repo_name // $repo),
                         label: ($o.label // "\($repo) ‹\($s.num)›"), drafts: ($s.drafts // $o.drafts // 0)}
         | .drafts_since = (if .drafts > 0 then ($o.drafts_since // $t) else null end)
         | .drafts_reminded_at = (if .drafts > 0 then ($o.drafts_reminded_at // null) else null end)
+        | .review_since = (if waiting then ($o.review_since // $t) else null end)
         | .finished_at = (if .state == "open" then null else (.finished_at // $o.finished_at // $t) end)
         | if $o != null then .base = ($o.base // ($o | del(.base))) else . end)' <<<"$STATE_JSON")
   conf_set --arg r "$ref" '.watch.mrs = (.watch.mrs + [$r] | unique) | .watch.ignore -= [$r]'
@@ -737,6 +772,50 @@ cmd_get() {
     refresh_one "$ref" "$since"
   fi
   jq --arg r "$ref" '. as $s | .mrs[$r] | del(.base) | . + {last_poll: ($s.last_poll // null)}' <<<"$STATE_JSON"
+}
+
+cmd_todo() {
+  local a fresh=false
+  for a in "$@"; do
+    case "$a" in --fresh) fresh=true ;; *) die "use: mr-watch todo [--fresh]" ;; esac
+  done
+  init_config
+  if $fresh; then cmd_tick force >/dev/null || echo "A poll is running right now; this is the last one."; fi
+  [[ -f $STATE ]] || { echo "Nothing polled yet. Run: mr-watch status"; return; }
+  STATE_JSON=$(load_state)
+  local t text
+  t=$(now)
+  echo "As of the last poll, $(date -r "$(jq -r '.last_poll // 0' <<<"$STATE_JSON")" '+%H:%M'):"
+  # the list for the eye, then one sentence for the ear
+  jq -r --argjson t "$t" "$JQ_DEFS"'
+    [.mrs[] | select(.state == "open")] as $o
+    | ($o | map(select(waiting)) | sort_by(.review_since // $t)) as $w
+    | ($o | map(select((.drafts // 0) > 0))) as $d
+    | ($o | map(select((.mine or .role == "own") and .ready))) as $r
+    | ($o | map(select((.mine or .role == "own") and .pipeline == "failed"))) as $f
+    | def section($h; $rows): if ($rows | length) == 0 then empty else "", $h, ($rows[] | "  " + .) end;
+      section("Reviews waiting on you:"; $w | map("\(.ref)  from \(.author_name)\(if .review_since then ", " + (.review_since | age($t)) else "" end)  \(.title[0:60])")),
+      section("Your unsubmitted draft comments:"; $d | map("\(.ref)  \(.drafts) draft\(if .drafts == 1 then "" else "s" end)  \(.title[0:60])")),
+      section("Yours, ready to merge:"; $r | map("\(.ref)  \(.title[0:60])")),
+      section("Yours, pipeline failed:"; $f | map("\(.ref)  \(.title[0:60])")),
+      (if ([$w, $d, $r, $f] | add | length) == 0 then "", "Nothing waits on you." else empty end)' <<<"$STATE_JSON"
+  text=$(jq -r --argjson t "$t" "$JQ_DEFS"'
+    def names: if length == 1 then .[0] elif length == 2 then "\(.[0]) and \(.[1])"
+               else (.[:-1] | join(", ")) + " and " + .[-1] end;
+    [.mrs[] | select(.state == "open")] as $o
+    | ($o | map(select(waiting)) | sort_by(.review_since // $t)) as $w
+    | ($o | map(select((.drafts // 0) > 0) | .label)) as $d
+    | ($o | map(select((.mine or .role == "own") and .ready) | .label)) as $r
+    | ($o | map(select((.mine or .role == "own") and .pipeline == "failed") | .label)) as $f
+    | [ (if ($w | length) == 1 then "Your review: \($w[0] | waiting_text($t))."
+         elif ($w | length) > 1 then "\($w | length) reviews: \($w | map(waiting_text($t)) | join("; "))." else empty end),
+        (if ($d | length) > 0 then "Unsubmitted drafts on \($d | names)." else empty end),
+        (if ($r | length) > 0 then "Ready to merge: \($r | names)." else empty end),
+        (if ($f | length) > 0 then "Pipeline failed on \($f | names)." else empty end) ]
+    | if length == 0 then "Nothing waits on you." else join(" ") end' <<<"$STATE_JSON")
+  # not through speak: `again` keeps repeating the last news, not this overview
+  echo; plain "$text"
+  [[ -n ${MR_WATCH_NO_SAY:-} ]] || say "$(spoken "$text")"
 }
 
 cmd_status() {
@@ -904,6 +983,8 @@ mr-watch – spoken GitLab MR and GitHub PR updates
   mr-watch get <ref> [--fresh] print one MR's entry as JSON; --fresh polls an open MR first, now
                                (unknown MRs are added as extra and fetched)
   mr-watch again               say the last message again, with its time
+  mr-watch todo [--fresh]      print and speak what waits on you: reviews, drafts, your ready or
+                               failed MRs; from the last poll, --fresh polls first
   mr-watch add <ref>…          watch an MR (group/project!123, owner/repo#123, !123, #123, URL)
   mr-watch pick <ref> comment|approve|changes
                                the submit option draft reminders name (default: comment)
@@ -924,6 +1005,7 @@ case "${1:-}" in
   list) shift; cmd_list "$@" ;;
   get) shift; cmd_get "$@" ;;
   again) cmd_again ;;
+  todo) shift; cmd_todo "$@" ;;
   add) shift; cmd_add "$@" ;;
   pick) shift; cmd_pick "$@" ;;
   remove) shift; cmd_remove "$@" ;;

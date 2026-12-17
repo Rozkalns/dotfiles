@@ -1,6 +1,6 @@
 ---
 name: mr-watch
-description: "Spoken updates on GitLab merge requests and GitHub pull requests: approvals, ready to merge, merged (with the next MR in a hand-set merge order), failed pipelines, new comments, review requests and the user's own unsubmitted draft comments, said aloud with macOS `say` by a LaunchAgent. Use when the user types /mr-watch, asks to turn the MR watcher on or off, mute it ('quiet for an hour'), watch or stop watching an MR or PR, set a merge order or chain ('merge order: !7360 → !7327'), asks what's up with their MRs, or wants to change the voice."
+description: "Spoken updates on GitLab merge requests and GitHub pull requests: approvals, ready to merge, merged (with the next MR in a hand-set merge order), failed pipelines, new comments, review requests and the user's own unsubmitted draft comments, said aloud with macOS `say` by a LaunchAgent. Use when the user types /mr-watch, asks to turn the MR watcher on or off, mute it ('quiet for an hour'), watch or stop watching an MR or PR, set a merge order or chain ('merge order: !7360 → !7327'), asks what's up with their MRs or what waits on them, or wants to change the voice."
 ---
 
 # mr-watch
@@ -15,6 +15,7 @@ mr-watch list                # what is watched, from the last poll; instant, no 
 mr-watch list --json         # every entry as JSON, finished ones from the last 14 days too
 mr-watch get <ref> [--fresh] # one MR's entry as JSON; --fresh polls an open MR first, now
 mr-watch again               # say the last message again, with its time
+mr-watch todo [--fresh]      # print and speak what waits on you; from the last poll, --fresh polls first
 mr-watch add <ref>…          # watch an MR
 mr-watch pick <ref> comment|approve|changes  # the submit option draft reminders name; also watches the MR
 mr-watch remove <ref>…       # stop watching; also hides it from the API search
@@ -65,7 +66,13 @@ Every draft line ends with the submit option: the one set with `mr-watch pick <r
 
 An MR where the user has only drafts and no posted comment is not found: GitLab lists drafts one MR at a time. `/mr-threads` runs `mr-watch add` after it stages drafts to cover that. GitHub pending reviews are not counted.
 
-Settings the CLI doesn't change (`speak_hours`, `interval_minutes`, `forges`, `own_open_mrs`, `review_requests`, `commented_mrs`, `authors`) live in `~/.config/mr-watch/config.json`. Edit them with `jq` when the user asks. They take effect on the next tick.
+## What waits on you
+
+`mr-watch todo` lists, and says in one sentence, what waits on the user: review requests not yet approved or reviewed (with the author and how long they have waited), MRs with their unsubmitted drafts, and their own MRs that are ready to merge or have a failed pipeline. It reads the last poll, so it is instant; `--fresh` polls first. It does not replace the message `again` repeats.
+
+Review requests that still wait are said again at the times in `review_remind_at` (default `["09:00", "13:00"]`): "Still waiting on your review: 8551 from Kristians, 3 hours." A time missed while the Mac slept is said at the next poll; two times within an hour are said once. The wait is counted from the first poll that saw the request, so requests older than this feature start at that poll.
+
+Settings the CLI doesn't change (`speak_hours`, `review_remind_at`, `interval_minutes`, `forges`, `own_open_mrs`, `review_requests`, `commented_mrs`, `authors`) live in `~/.config/mr-watch/config.json`. Edit them with `jq` when the user asks. They take effect on the next tick.
 
 ## Voice
 
@@ -73,12 +80,12 @@ Settings the CLI doesn't change (`speak_hours`, `interval_minutes`, `forges`, `o
 
 ## Raycast hotkeys
 
-Two Raycast script commands live in `raycast/`: `mr-watch-again.sh` ("Repeat Last MR Update", `mr-watch again`) and `mr-watch-now.sh` ("Check MRs Now", `mr-watch tick --now`: poll now and say what changed, or "Nothing new"). Raycast keeps the folder, alias and hotkey in its own settings, not in the dotfiles, so set them up once on each Mac:
+Three Raycast script commands live in `raycast/`: `mr-watch-again.sh` ("Repeat Last MR Update", `mr-watch again`), `mr-watch-now.sh` ("Check MRs Now", `mr-watch tick --now`: poll now and say what changed, or "Nothing new") and `mr-watch-todo.sh` ("MR To-do", `mr-watch todo`). Raycast keeps the folder, alias and hotkey in its own settings, not in the dotfiles, so set them up once on each Mac:
 
 1. Raycast Settings → **Script Commands** → **+** next to **Script Folders**.
 2. In the folder picker, press ⌘⇧G and paste `~/.dotfiles/dot-agents/.agents/skills/mr-watch/raycast` (`.dotfiles` is hidden).
 3. They appear under **Script Commands**. If not, run **Reload Script Commands**.
-4. On each row, set an **Alias** (`again`, `mrnow`) and, if wanted, a **Hotkey**.
+4. On each row, set an **Alias** (`again`, `mrnow`, `todo`) and, if wanted, a **Hotkey**.
 
 Root search matches the title and the alias, not the file name.
 
