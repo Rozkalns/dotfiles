@@ -662,7 +662,9 @@ cmd_tick() {
   poll
 
   local spoken queued text=""
-  queued=$(jq -c '[.[] | select(.type != "system")]' <<<"$EVENTS")
+  # draft reminders repeat on every poll while drafts wait, so the first spoken poll names
+  # the ones still pending; a queued one would only replay drafts already submitted
+  queued=$(jq -c '[.[] | select(.type != "system" and .type != "drafts")]' <<<"$EVENTS")
   if may_speak; then
     local backlog
     backlog=$(jq -c '.queue // []' <<<"$STATE_JSON")

@@ -62,6 +62,8 @@ Draft review comments stay invisible until the user submits the review. On every
 - right away when the MR is approved, becomes ready to merge, or is merged or closed while drafts are pending ("8291 is merged. Your 2 draft comments there were never submitted.");
 - otherwise on every poll, from the first one that sees them, until they are submitted or deleted ("Your draft comment on 8513 is not submitted yet. Pick Comment when you submit."). Drafts are meant to be submitted, not left to sit.
 
+Draft reminders outside the speaking hours go only to the log. They are not saved for the "While you were away" summary: the first poll in speaking hours names the drafts that still wait, and the ones submitted in the meantime are not mentioned.
+
 Every draft line ends with the submit option: the one set with `mr-watch pick <ref> comment|approve|changes`, or Comment when none was set. The poll clears the pick once the MR has no drafts left or is merged or closed. `/mr-threads` sets it after staging, from the review's recommendation.
 
 An MR where the user has only drafts and no posted comment is not found: GitLab lists drafts one MR at a time. `/mr-threads` runs `mr-watch add` after it stages drafts to cover that. GitHub pending reviews are not counted.
