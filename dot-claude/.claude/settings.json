@@ -6,11 +6,6 @@
     "defaultMode": "auto"
   },
   "model": "opus",
-  "skillOverrides": {
-    "reflections": "off",
-    "review-mr": "off",
-    "find-skills": "off"
-  },
   "hooks": {
     "PreToolUse": [
       {
