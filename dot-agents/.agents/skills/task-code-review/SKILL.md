@@ -106,7 +106,7 @@ Examples:
    glab mr list --source-branch=<target_branch>    # the MR this one sits on (none when target is master)
    glab mr list --target-branch=<source_branch>    # MRs stacked on top of this one
    ```
-   Print the train under the MR link (`!8407 → !8408 → master`) and fetch every member to `refs/mr/<N>`. It changes three things:
+   Print the train under the MR link (`!<parent> → !<this MR> → master`) and fetch every member to `refs/mr/<N>`. It changes three things:
    - **Scope:** a stacked MR's own diff is against its parent, `git diff refs/mr/<PARENT>...refs/mr/<N>`, not `origin/master...`, which also shows the parent's changes.
    - **Missing work:** before you call a test, doc or fix "missing", check the other MRs in the train. It may be there.
    - **Approvals:** an MR stacked on another one is retargeted to master, approvals included, when its parent merges. When the operator linked one MR of the train, ask which one they mean before approving or posting, and name the MR number in every such question.
@@ -277,7 +277,7 @@ A review's value is a fresh, independent perspective. Steps 1–7 are done **wit
 
 **This gate runs after analysis (Steps 1–7) and before any posting. Do NOT fetch or read existing threads during Steps 1–7.** Local mode: no MR threads exist — skip this step.
 
-0. **Check the MR is still open** — run the *MR state check* (see *Dependencies*). A review takes time, and the MR can merge meanwhile (!8291 merged with two drafts staged on it). Not `opened` → stop posting; tell the operator and offer the author-directly or follow-up-ticket path. `/mr-threads` refuses new comments on a closed MR too, but say it here first.
+0. **Check the MR is still open** — run the *MR state check* (see *Dependencies*). A review takes time, and the MR can merge meanwhile, leaving staged drafts that nobody sees. Not `opened` → stop posting; tell the operator and offer the author-directly or follow-up-ticket path. `/mr-threads` refuses new comments on a closed MR too, but say it here first.
 1. **Fetch existing threads** — only now pull prior reviewers' findings and author responses via `/mr-threads <MR_NUMBER>` (its `threads` view, including note bodies).
 2. **Classify each of my findings** against what's already there:
    - **Post** — genuinely new; not raised before.
@@ -388,6 +388,8 @@ Only publish new findings immediately when the operator explicitly asks for live
 
 - **The verdict must match the words.** If the comment says "not blocking", don't recommend Request changes. If it asks for changes in this MR, don't recommend Approve. When they disagree, propose fixing the text first.
 - **An approval is a promise to the other approvers**, not just feedback to the author: with open in-MR asks, it reads as "fine as it is", and the MR can merge before the author reads the thread.
+- **Check what actually blocks the merge before you count on it.** Read the project's settings (`glab api "projects/:id/approvals" | jq .reset_approvals_on_push`) and the overlay. Do not assume GitLab defaults. When the author can resolve threads, an open thread is only a request: the approval is the gate. When approvals stay after a push, your approval also covers every later commit. So while a step outside the diff is still open before merge (a prod secret, a config value, a manual check), do not approve until it is confirmed done. Approving afterwards is one click, because the diff does not change.
+- **Send held-back findings before you approve.** If findings were kept back on purpose (so the author would work independently), check the tracking todo or the earlier CR notes for that MR, and deliver them first. An approval given before that point drops them without anyone noticing.
 - **After approving** (`glab mr approve`, or the operator in the UI), run the *MR state check* again and quote it: approvals, conflicts, open threads, pipeline. `manage-mr-notes.py` refreshes `mr-watch` after its own writes; an approval does not go through it.
 - Name the one condition that would flip the pick (for example "if X must land before merge, Request changes instead"). If a tracking todo or work list drives the review (e.g. a CR campaign todo), write the same pending line there, with the draft ids. A later run on the same MR (a re-review or the next campaign step) starts by checking `manage-mr-notes.py <MR> draft-list`: drafts still pending → say so before anything else.
 
