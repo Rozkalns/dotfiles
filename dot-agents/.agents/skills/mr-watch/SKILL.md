@@ -71,16 +71,16 @@ Settings the CLI doesn't change (`speak_hours`, `interval_minutes`, `forges`, `o
 
 `say` uses the macOS System voice, so there is no voice setting in mr-watch. When the user wants another voice, run `mr-watch voice` and show the steps: System Settings → Accessibility → Spoken Content → System voice.
 
-## Hotkey for "again"
+## Raycast hotkeys
 
-`raycast/mr-watch-again.sh` is a Raycast script command that runs `mr-watch again`. Raycast keeps the folder, alias and hotkey in its own settings, not in the dotfiles, so set them up once on each Mac:
+Two Raycast script commands live in `raycast/`: `mr-watch-again.sh` ("Repeat Last MR Update", `mr-watch again`) and `mr-watch-now.sh` ("Check MRs Now", `mr-watch tick --now`: poll now and say what changed, or "Nothing new"). Raycast keeps the folder, alias and hotkey in its own settings, not in the dotfiles, so set them up once on each Mac:
 
 1. Raycast Settings → **Script Commands** → **+** next to **Script Folders**.
 2. In the folder picker, press ⌘⇧G and paste `~/.dotfiles/dot-agents/.agents/skills/mr-watch/raycast` (`.dotfiles` is hidden).
-3. "Repeat Last MR Update" appears under **Script Commands**. If not, run **Reload Script Commands**.
-4. On its row, set the **Alias** `again` and, if wanted, a **Hotkey**.
+3. They appear under **Script Commands**. If not, run **Reload Script Commands**.
+4. On each row, set an **Alias** (`again`, `mrnow`) and, if wanted, a **Hotkey**.
 
-Root search matches the title and the alias, not the file name: "again" finds it only through the alias.
+Root search matches the title and the alias, not the file name.
 
 ## When something looks wrong
 
