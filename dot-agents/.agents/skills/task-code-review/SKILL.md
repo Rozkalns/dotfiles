@@ -372,7 +372,7 @@ When the operator approves posting, **default to staging the findings as a pendi
 - **New findings** → staged draft inline threads (`/mr-threads`' default — no `--publish`). **Do not** run `draft-publish`; leave them staged for the operator to submit.
 - **No summary when there are threads.** The threads are the review. A summary is written only for an approval with nothing to post, so it isn't a bare "LGTM" – see *Summary Comment Format* in `references/output-format.md`.
 - **No duplication.** If a finding maps to a known `docs/backlog/` item, link it, and prefer enriching the relevant existing thread over opening a parallel one.
-- **The one published exception is housekeeping:** replying to and resolving *already-addressed prior threads* during a re-review (see the Re-Review Workflow). Those are direct actions, not part of the staged-draft batch — the author has already fixed them and they just need closing.
+- **The one published exception is housekeeping:** replying to and resolving *already-addressed prior threads* during a re-review (see the Re-Review Workflow). Those are direct actions, not part of the staged-draft batch — the author has already fixed them and they just need closing. **Do them first, then stage the new findings** – published replies and resolves can submit pending drafts (see `/mr-threads` → *Draft Review Lifecycle*).
 
 Only publish new findings immediately when the operator explicitly asks for live comments.
 

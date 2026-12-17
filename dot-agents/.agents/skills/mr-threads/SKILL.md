@@ -121,6 +121,7 @@ uv run python3 {baseDir}/scripts/manage-mr-notes.py <MR> draft-delete <DRAFT_ID>
 Gotchas:
 - **"Request changes" is UI-only** — no reliable REST endpoint. For a blocking review, leave drafts staged and let the user submit from the UI.
 - **Don't change reviewer assignment while drafts are pending** — GitLab flushes/publishes pending drafts on some reviewer-state changes.
+- **Reply and resolve before you stage drafts.** A staged draft can go live seconds after published replies and resolves on the same MR (system note "left review comments"); the exact trigger is not pinned down. So run all housekeeping first, stage new findings last, and run `draft-list` afterwards to confirm the drafts are still pending.
 
 ## Standalone Notes and Summaries
 
