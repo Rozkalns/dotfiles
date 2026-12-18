@@ -5,12 +5,13 @@ description: >
   "make this shorter", "trim this proposal", "this doc is too long", "simplify my RFC",
   "compress this ADR", "make this readable in 5 minutes", "strip the bloat",
   "Steve Jobs simplify", "check for TMI", "is this too verbose", "review this README",
-  "tighten this JIRA comment", or wants to review any written artifact for unnecessary content.
+  "tighten this JIRA comment", "make this plainer", "simplify the wording", or wants to review
+  any written artifact for unnecessary content or hard-to-read wording.
   Covers MR descriptions, JIRA tickets/comments, READMEs, Confluence pages, proposals, RFCs, ADRs.
   NOT for code simplification — that is the "simplify" skill.
 user-invocable: true
 argument-hint: "<file-path>"
-version: 0.3.0
+version: 0.4.0
 ---
 
 # Techdocs Simplify
@@ -70,6 +71,7 @@ Classify each section:
 | **Carries load** | Unique information the reader needs | Leave it alone |
 | **TMI** | Restates another section, or exists for structure not understanding | Cut or merge |
 | **Compressible** | Good content, too many words | Tighten the prose, keep the substance |
+| **Unclear wording** | Good content, hard to read | Rewrite in plain language (see below) |
 
 **What counts as TMI:**
 - A section that restates Problem + Solution in different words (e.g., What/How/Why rehashing the same content)
@@ -105,7 +107,7 @@ Show findings section by section. For each TMI item, show the proposed cut as a 
 - [content that restates Solution]
 ```
 
-Only flag sections where there's a real problem. If a document has no TMI, say: **"This document is already tight — nothing to cut."**
+Only flag sections where there's a real problem. If a document has no TMI and no unclear wording, say: **"This document is already tight — nothing to cut."**
 
 Present the analysis and wait for agreement before making changes.
 
@@ -137,6 +139,18 @@ Simplification is surgery, not amputation. The goal is removing tumors, not limb
 4. Concrete data (tables, test results, findings) survived — those are never TMI
 
 **When in doubt: compress, don't cut.** A 2-line mention beats a 0-line gap. A slightly verbose document that people understand beats a minimal one that raises questions.
+
+## Plain language
+
+Readers are often not native English speakers. Rewrite the text that stays in clear, simple international English. Use the principles of [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/), not its strict rules:
+
+- Short, direct sentences, with one idea in each sentence
+- Active voice: "the job deletes old rows", not "old rows are deleted"
+- Common words: "use" not "utilise", "so" not "thereby", "enough" not "sufficient"
+- One term for one thing: do not switch between "user", "customer" and "account" for the same thing
+- No filler: "in order to", "it should be noted that", "basically"
+
+Do not apply STE strictly. Its fixed word list and grammar rules are for maintenance manuals, not for proposals or MR descriptions. Keep the author's tone for the audience. Do not rewrite code, commands, quotes, UI labels or error messages.
 
 ## Common TMI Patterns
 
