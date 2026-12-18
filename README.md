@@ -22,6 +22,7 @@ Personal development environment configuration for **macOS and Linux**.
 ## Table of Contents
 
 - [Quick Start](#quick-start)
+- [Agent Skills](#agent-skills)
 - [What's Included](#whats-included)
 - [Installation](#installation)
 - [Features](#features)
@@ -39,6 +40,18 @@ git clone git@github.com:Rozkalns/dotfiles.git ~/.dotfiles
 cd ~/.dotfiles
 make
 ```
+
+## Agent Skills
+
+The skills in [`dot-agents/.agents/skills/`](dot-agents/.agents/skills/) work without the rest of the dotfiles. Install them with the [`skills`](https://skills.sh) CLI for Claude Code, Codex, Cursor and other agents:
+
+```bash
+npx skills add Rozkalns/dotfiles --list              # see what is there
+npx skills add Rozkalns/dotfiles --skill grilling -g # install one skill globally
+npx skills update -g                                 # pull later changes
+```
+
+[topgrade](https://github.com/topgrade-rs/topgrade) 18 and later runs `skills update` for you. For where the skills come from and credits, see the [skills README](dot-agents/.agents/skills/README.md).
 
 ## What's Included
 
