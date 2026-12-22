@@ -70,7 +70,9 @@ An MR where the user has only drafts and no posted comment is not found: GitLab 
 
 ## What waits on you
 
-`mr-watch todo` lists, and says in one sentence, what waits on the user: review requests not yet approved or reviewed (with the author and how long they have waited), MRs with their unsubmitted drafts, and their own MRs that are ready to merge or have a failed pipeline. It reads the last poll, so it is instant; `--fresh` polls first. It does not replace the message `again` repeats.
+`mr-watch todo` lists, and says in one sentence, what waits on the user: review requests not yet approved or reviewed (with the author and how long they have waited), threads waiting on their reply, MRs with their unsubmitted drafts, and their own MRs that are ready to merge or have a failed pipeline. It reads the last poll, so it is instant; `--fresh` polls first. It does not replace the message `again` repeats.
+
+A thread waits on the user when it is unresolved, a person other than the user spoke last, and it is on the user's MR or the user has a comment in it. "Fixed, thanks" counts too: the user still has to resolve it. Bot comments and resolved threads don't count. These threads are only listed in `todo`, with no spoken reminder. `mr-watch get` has them as `threads_waiting` (`note`, `who`, `at`, `text`). GitLab only: GitHub's resolved status needs a separate GraphQL query.
 
 Review requests that still wait are said again at the times in `review_remind_at` (default `["09:00", "13:00"]`): "Still waiting on your review: 8551 from Kristians, 3 hours." A time missed while the Mac slept is said at the next poll; two times within an hour are said once. The wait is counted from the first poll that saw the request, so requests older than this feature start at that poll.
 
@@ -90,6 +92,10 @@ Three Raycast script commands live in `raycast/`: `mr-watch-again.sh` ("Repeat L
 4. On each row, set an **Alias** (`again`, `mrnow`, `todo`) and, if wanted, a **Hotkey**.
 
 Root search matches the title and the alias, not the file name.
+
+## Tests
+
+`uv run --with pytest pytest tests` in this folder. They run the script against a fake `glab`, with their own config and state, and say nothing aloud.
 
 ## When something looks wrong
 
