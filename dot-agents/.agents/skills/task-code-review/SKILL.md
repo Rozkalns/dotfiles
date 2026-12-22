@@ -253,6 +253,8 @@ Invoke the `backlog` skill for any that qualify. If nothing qualifies, state tha
 1. Validate against MR description or context.md (goals match implementation?)
 2. Count findings per category, highlight critical issues with file:line references
 3. Merge recommendation: ⚠️ "Do not merge" / ✅ "Approved" / 💭 "Consider changes". It decides the GitLab submit option the operator is told to pick (see *Recommend the submit option* below).
+
+   **✅ on someone else's MR with nothing to post as a thread → draft the summary note now**, per *Summary Comment Format* in `references/output-format.md`, and show its text in the same message as the approval question. Never offer a bare approval.
 4. **Archive the previous pass, then save.** Never write over an existing review — the earlier pass is the record of what the author was asked to change.
 
    **Archive first** — always via the script, which finds the next free `.vN`, never reuses one, and handles the lazy migration off the legacy unversioned name. It is a no-op on a first review, so it is safe to run unconditionally:
@@ -370,7 +372,7 @@ Boundary: `task-code-review` = code analysis; `/mr-threads` = all GitLab thread 
 When the operator approves posting, **default to staging the findings as a pending DRAFT review — do not publish them.** The point is that the human reviewer submits the verdict (Comment / Approve / Request changes) from the GitLab UI after seeing the batched review. Concretely:
 
 - **New findings** → staged draft inline threads (`/mr-threads`' default — no `--publish`). **Do not** run `draft-publish`; leave them staged for the operator to submit.
-- **No summary when there are threads.** The threads are the review. A summary is written only for an approval with nothing to post, so it isn't a bare "LGTM" – see *Summary Comment Format* in `references/output-format.md`.
+- **No summary when there are threads.** The threads are the review. An approval without threads gets one (Step 7.3).
 - **No duplication.** If a finding maps to a known `docs/backlog/` item, link it, and prefer enriching the relevant existing thread over opening a parallel one.
 - **The one published exception is housekeeping:** replying to and resolving *already-addressed prior threads* during a re-review (see the Re-Review Workflow). Those are direct actions, not part of the staged-draft batch — the author has already fixed them and they just need closing. **Do them first, then stage the new findings** – published replies and resolves can submit pending drafts (see `/mr-threads` → *Draft Review Lifecycle*).
 
@@ -440,7 +442,7 @@ When walking back a stance already posted, reply-and-resolve rather than editing
 
 ### Summary comments
 
-Only for an approval with no threads (see *Summary Comment Format* in `references/output-format.md`). Post it as a standalone note **through `/mr-threads`** (its `create` action, from a file), only after user approval — never via a bare `glab mr note create`.
+When to write one: Step 7.3. Post it as a standalone note **through `/mr-threads`** (its `create` action, from a file), only after user approval — never via a bare `glab mr note create`.
 
 ### When raw `glab` is acceptable
 
