@@ -1,6 +1,6 @@
 ---
 name: mr-watch
-description: "Spoken updates on GitLab merge requests and GitHub pull requests: approvals, ready to merge, merged (with the next MR in a hand-set merge order), failed pipelines, new comments, review requests and the user's own unsubmitted draft comments, said aloud with macOS `say` by a LaunchAgent. Use when the user types /mr-watch, asks to turn the MR watcher on or off, mute it ('quiet for an hour'), watch or stop watching an MR or PR, set a merge order or chain ('merge order: !7360 → !7327'), asks what's up with their MRs or what waits on them, or wants to change the voice."
+description: "Spoken updates on GitLab merge requests and GitHub pull requests, through a macOS LaunchAgent, and the source for their current status. Use when the user types /mr-watch, asks what is up with their MRs or PRs or what waits on them, wants to turn the watcher on or off, mute it or change its voice, wants to watch or stop watching an MR or PR, or gives a merge order ('merge order: !7360 → !7327')."
 ---
 
 # mr-watch

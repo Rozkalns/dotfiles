@@ -1,6 +1,6 @@
 ---
 name: backlog
-description: "Create, refine, and manage development-ready backlog items in docs/backlog/. Use this skill whenever the user mentions backlog items, work items, feature specs, wants to add something to the backlog, asks to refine or improve a backlog document, needs to move items to done, or wants an overview of current backlog status. Also trigger when the user says things like 'spec this out', 'add this to the backlog', 'write up a feature doc', 'what needs doing', 'mark X as done', 'let's plan this feature', or references docs/backlog/ files. Even if the user doesn't say 'backlog' explicitly but describes a feature they want documented for later development, this skill applies. Critically, also trigger when the user asks what's next in the pipeline, what to work on, or wants to review the backlog — these are overview requests. When the user signals wrap-up ('looks like this is a wrap', 'done with this', 'that's it for this one'), finalize the backlog item."
+description: "Create, refine, review and finish development-ready backlog items in docs/backlog/. Use when the user wants a feature or idea documented for later development, wants an existing item improved, asks what is in the backlog or what to work on next, or signals that an item is finished ('mark X as done', 'that's a wrap'). Applies even when they never say 'backlog'."
 ---
 
 # Backlog Item Management
@@ -54,10 +54,7 @@ Each item: bold title, em-dash, status. Next line: file path as plain text (no b
 
 Use `AskUserQuestion` to ask which item the user wants to work on and whether they want to **implement** it or **refine/edit** the spec.
 
-- **Implement** → Read the backlog item fully, then invoke the `/feature-dev` skill. When passing context to feature-dev, include:
-  1. The full backlog item content (so the developer understands what to build)
-  2. **Explicit instruction to update checkboxes in the backlog file as each phase completes.** The instruction should say: "The backlog spec at `docs/backlog/<filename>.md` has implementation phases with checkboxes. As you complete each phase, update the corresponding `- [ ]` to `- [x]` in the backlog file. Do this after each phase, not in a batch at the end — the checkboxes are the source of truth for progress tracking."
-  3. The backlog file path so feature-dev knows where to write updates
+- **Implement** → Run `/work-item docs/backlog/<filename>.md`. It reads the item in full and ticks the checkboxes in the file as the work gets done.
 - **Refine / Edit** → Switch to the refine workflow (Mode 2 below). Interview the user about what needs to change.
 
 ---

@@ -98,10 +98,8 @@ findings. Skip the sync and next week's sweep reports *this* week's tree while
 looking authoritative — the exact failure this skill exists to prevent. sweep.sh
 prints `!! STALE` for a clone that is behind or not on `main`, and lists those
 repos again under SWEEP COMPLETE. **Run sync.sh, then re-run the sweep, before
-the report.** A STALE repo's findings are void, not "probably fine": on
-2026-10-31 the sweep printed STALE for three clones, sync skipped them because
-they sat on merged branches, and the report claimed two repos were stuck on an
-old 0.x package. origin/main had the newer one in both.
+the report.** A STALE repo's findings are void, not "probably fine":
+its lockfile can show an old version that origin/main has already replaced.
 If a repo is still STALE after sync, read its versions from
 `git show origin/main:composer.lock` / `package-lock.json`, never the work tree.
 
@@ -129,7 +127,7 @@ in this order — every one of them, every time, including when the answer is
 | Any dependabot PR behind the newest allowed release | Push the rest onto its branch first (`composer update <names>` naming transitive floors, no `-W`; `npm update`), so it lands at latest in one CI run. The user wants latest, not dependabot's pick (FLEET-STANDARDS §1). |
 | Red PR, flaky test unrelated to the bump | Backlog item + root-cause fix in its own PR, proven by a 300× loop, then `@dependabot rebase`. Never just re-run (FLEET-STANDARDS §5). |
 | Rector / larastan bump | Lands in all four repos the same sweep, autofix + real fixes, no ignores (FLEET-STANDARDS §1). |
-| Green dependabot PR | Merge it, then **wait for its main-branch CI run to start allocating jobs** before merging the next one. `ci.yml`'s main exemption covers only *running* runs: GitHub keeps one *pending* run per group and a newer merge replaces it, so the middle of three quick merges never gets its own `tests` run (seen 2026-08-14; FLEET-STANDARDS §5). A run still `pending` behind an in-progress one is fine, as long as you don't merge again. |
+| Green dependabot PR | Merge it, then **wait for its main-branch CI run to start allocating jobs** before merging the next one. `ci.yml`'s main exemption covers only *running* runs: GitHub keeps one *pending* run per group and a newer merge replaces it, so the middle of three quick merges never gets its own `tests` run (FLEET-STANDARDS §5). A run still `pending` behind an in-progress one is fine, as long as you don't merge again. |
 | **Any PR in a repo whose site has `zero_downtime: false`** in `projects.yaml` | Merge **one at a time**, wait for the deploy to finish before the next. In-place deploys overlap and corrupt `vendor/`. |
 | Red PR, rector bump | Expected. Run rector + pint autofix locally, push to the PR branch, merge. |
 | Red PR, anything else | Diagnose before touching. Do not force-merge, do not disable a check. |
@@ -156,8 +154,7 @@ working tree is dirty without saying so first — the collector prints
 - About to write the report while sweep.sh's SWEEP COMPLETE block still lists a
   STALE clone. Sync and re-sweep first.
 - About to `git branch -D` by hand. Use `git prune-merged` (`-n` to preview): it
-  proves the work landed and backs up the SHA. On 2026-10-31 a redundant
-  branch was deleted with a bare `-D` and no backup.
+  proves the work landed and backs up the SHA. A bare `-D` does neither.
 
 ## Common mistakes
 

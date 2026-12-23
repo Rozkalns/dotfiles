@@ -45,7 +45,7 @@ If nothing was named, ask which one — do not pick.
    `git status -sb` and `git log --oneline -3` before reporting where anything stands,
    because another session may have committed, switched branch, or grown the item under
    you.
-2. **Restate the working context in under 10 bullets**: the goal, what's in scope, what proves it's done, the constraints, and anything the item records as already decided. Nothing else — no repo tour, no summary of things you haven't been asked about.
+2. **Restate the working context briefly**: the goal, what's in scope, what proves it's done, the constraints, and anything the item records as already decided. Nothing else — no repo tour, no summary of things you haven't been asked about.
 3. **Name the deliverable in one sentence** — the PR title, the document produced, or the output expected.
 4. **State the smallest viable plan for the first phase only.**
 

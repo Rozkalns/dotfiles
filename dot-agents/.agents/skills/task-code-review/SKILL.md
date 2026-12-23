@@ -1,7 +1,7 @@
 ---
 name: task-code-review
-description: This skill should be used when the user asks to "code review", "review MR", "review merge request", "review MR 1234", "re-review MR", "check this MR", "review this diff", "review my changes", "review before push", "review before MR", "pre-push review", "CR", "do a CR on MR 5105", "task-code-review PROJ-12345", or "task-code-review 5105 PROJ-12345". Performs systematic code review against the project's coding standards (generic PHP checklist plus an optional private project overlay). Supports both GitLab merge requests and local branch diffs (pre-push). When no MR number is provided and no MR exists for the current branch, automatically falls back to reviewing local git diff against master. Uses a work-items plugin, when installed, for Jira context and folder structure. Prints the MR link first and a sequence diagram of the change, so the human can review alongside. Automatically detects re-reviews and focuses on changes since the last review.
-allowed-tools: "Read,Glob,Grep,Bash,TodoWrite"
+description: Review a GitLab merge request, or the local branch diff before a push, against the project's coding standards. Use when the user asks for a code review, CR or re-review of an MR, a diff or their own changes, with or without an MR number or ticket key. With no MR for the branch it reviews the local diff against master; when an earlier review exists it focuses on what changed since. Prints the MR link first and a sequence diagram of the change.
+allowed-tools: "Read,Glob,Grep,Bash"
 version: 2.5.0
 ---
 
@@ -119,7 +119,7 @@ Examples:
    ```
    The three-dot `...` syntax diffs against the merge base, showing only the MR's own changes — excluding anything already merged into master from parent branches.
 
-4. Locate the CR folder per `conventions.md`: `{work_plans_dir}/YYYY-MM/MD-<ticket>/CR/` (with ticket) or `{work_plans_dir}/YYYY-MM/CR-MANUAL/` (without ticket). Check current month first, then previous months.
+4. Locate the CR folder per `conventions.md`: `{work_plans_dir}/YYYY-MM/<TICKET>/CR/` (with ticket) or `{work_plans_dir}/YYYY-MM/CR-MANUAL/` (without ticket). Check current month first, then previous months.
 
    **MR artifacts are project-prefixed** — `mr-<project>-<N>.review.latest.md` / `.diff` / `.description.md`, because GitLab MR IIDs are per-project and would otherwise collide across repos (see *Project scoping* in `conventions.md`). Derive `<project>` from the `origin` remote: `git remote get-url origin | sed -E 's#(git@[^:]+:|https?://[^/]+/)##; s/\.git$//; s#.*/##'`. The `mr-<number>` shorthand below means this prefixed name.
 
@@ -136,7 +136,7 @@ Examples:
 2. Announce local mode: `📋 No MR found — reviewing local diff against master`
 3. Generate the diff: `git diff master...HEAD` (committed changes) + `git diff` (unstaged) + `git diff --cached` (staged). Combine into a unified view.
 4. If only uncommitted changes exist (no commits ahead of master), review those.
-5. Locate the ticket folder per `conventions.md`: `{work_plans_dir}/YYYY-MM/MD-<ticket>/` — read `context.md` if it exists (provides implementation context similar to MR description).
+5. Locate the ticket folder per `conventions.md`: `{work_plans_dir}/YYYY-MM/<TICKET>/` — read `context.md` if it exists (provides implementation context similar to MR description).
 6. **Check for previous local review** — look for `local-review.latest.md` in the ticket folder, then the legacy `local-review.md`. If either is found, enter **re-review mode** adapted for local diffs. Local reviews version the same way (`local-review.v1.md`, …), anchored to `git rev-parse HEAD` instead of an MR ref.
 7. Skip MR description reading — use `context.md` and JIRA data for intent context instead.
 
@@ -189,9 +189,9 @@ Exclude merge commits (`Merge branch...`). Report as a `## Commit Messages` sect
 
 ### Step 4.5: Plan the Review
 
-**Plan the review now. Do NOT begin analysis (Step 5) until the dimension checklist exists.** The implementation flow (superpowers' `writing-plans` / `subagent-driven-development`) front-loads a written plan plus a TodoWrite checklist that ticks off as work completes; the review path must do the same, so coverage is systematic rather than whatever turned up while reading top-to-bottom.
+Write the dimension checklist before the analysis (Step 5), so coverage is systematic rather than whatever turned up while reading top-to-bottom.
 
-1. **Emit a TodoWrite checklist of review dimensions**, scoped to this diff. Default set:
+1. **Write a checklist of review dimensions** (in the todo tool if there is one, otherwise in your reply), scoped to this diff. Default set:
    - Correctness / logic
    - SOLID / architecture
    - Reusability (DRY — duplication, reinventing existing helpers/abstractions)
@@ -361,7 +361,7 @@ This is a genuine choice the user makes, not a default — surface it, recommend
 
 `/mr-threads` posts bodies verbatim, so the prefix belongs in the body you hand it. It applies only to AI-authored text — a note the user hand-writes themselves does not get it. Before adding the prefix on **another developer's** MR, first clear the banned-practice gate above (§ *Reviewing another developer's MR*): disclosure permits a posted AI comment, it does not by itself make posting on someone else's code the right call.
 
-**Rewrite every finding for the reader before posting — never post the review file's prose verbatim.** The file and the comment are two artifacts for two readers (see *Two artifacts, two shapes* in `references/output-format.md`). A posted comment is: the claim in one sentence, the consequence in two or three, the evidence in a collapsed `<details>`, and the open question when a real choice exists — **~80 words above the fold**. Mark anything unverified inline; an author who cannot separate a verified claim from an inference has no basis to push back and will just agree, which defeats the point of reviewing. Skipping this rewrite is what produces threads that are technically correct and practically unreadable.
+**Rewrite every finding for the reader before posting — never post the review file's prose verbatim.** The file and the comment are two artifacts for two readers (see *Two artifacts, two shapes* in `references/output-format.md`). A posted comment is: the claim in one sentence, the consequence in two or three, the evidence in a collapsed `<details>`, and the open question when a real choice exists, short enough that the author gets the point without opening the `<details>`. Mark anything unverified inline; an author who cannot separate a verified claim from an inference has no basis to push back and will just agree, which defeats the point of reviewing. Skipping this rewrite is what produces threads that are technically correct and practically unreadable.
 
 **`/mr-threads` is the single, canonical channel for all GitLab thread I/O.** This skill performs the analysis and produces the review file; `/mr-threads` handles *every* interaction with GitLab — posting findings, replying to existing reviewer threads, resolving, and standalone summary notes. It already knows GitLab's discussion/note model, distinguishes inline vs reply vs resolve, retries on line shifts, and enforces per-comment approval. **Do not hand-roll `glab api .../discussions` or `glab mr note` calls for any comment/thread/note interaction** — route through `/mr-threads` instead, with no guessing about the API.
 

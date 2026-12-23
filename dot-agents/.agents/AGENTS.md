@@ -42,8 +42,8 @@ From the [Agile Manifesto](https://agilemanifesto.org/) with its [principles](ht
 
 ## Writing style
 
-- **Default to clear, simple international English.** Borrow ASD-STE100 Simplified Technical English *principles* where they aid clarity: short direct sentences, one idea per sentence, common words, active voice, consistent terminology, and no filler or inflated vocabulary ("use" not "utilise", "so" not "thereby", "enough" not "sufficient").
-- **Do not apply STE strictly.** STE is a controlled language for technical instructions, not general writing, so skip its formal vocabulary and grammar rules. Adapt tone to the audience and purpose.
+- **Default to clear, simple international English.** Use short direct sentences, one idea per sentence, common words, active voice, consistent terminology, and no filler or inflated vocabulary ("use" not "utilise", "so" not "thereby", "enough" not "sufficient").
+- **Adapt tone** to the audience and purpose.
 - **Scope:** this governs chat replies and general prose. It does not override a skill that defines its own register or voice (the reflections journal in my voice, the Latvian Slack voice, audience-specific JIRA and MR templates); those win where they apply.
 
 ## Skills

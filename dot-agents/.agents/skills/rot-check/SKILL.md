@@ -1,6 +1,6 @@
 ---
 name: rot-check
-description: List my rotting work – idle or old MRs/PRs, branches with no open MR/PR, idle tickets and issues, stale backlog items and OpenSpec changes – each with one suggested action. With `daily`, it starts with a month-to-date scorecard against fixed targets (cycle time, change failures, WIP, open MRs, stale work) and ends with today's chore list. Works with GitLab, GitHub, Jira, docs/backlog and OpenSpec, using whichever are available on this machine. Use when the user says "rot check", "what is rotting", "stale MRs", "stale PRs", "what needs attention", "clean up my branches", "why is my cycle time high", "how am I doing on the metrics", "daily check", "what did I miss", or before merging an MR/PR that is months old. `/rot-check all` gives an overview of every repo under ~/code. The reflections standup calls it for its `_Rotting:_` footer.
+description: Find my stale work – MRs/PRs, branches, tickets, issues, backlog items and OpenSpec changes – and suggest one action for each. Use when the user asks what is rotting, stale or in need of attention, wants to clean up branches, asks about their cycle time or delivery metrics, wants the daily check, or is about to merge an MR/PR that is months old. `daily` adds a month-to-date scorecard and today's chore list; `all` covers every repo under ~/code. The reflections standup calls it for its `_Rotting:_` footer.
 ---
 
 # Rot check
@@ -70,7 +70,7 @@ Hosts and the Jira site come from env vars (`GITLAB_HOST`, `JIRA_SITE`) – neve
 | Backlog item `Not started` | file older than 90 d | Still wanted? Drop or reprioritise |
 | Backlog item with all boxes ticked, not in `done/` | any | Finalise: Status Done, move to `done/` |
 | OpenSpec active change, no commit under its folder | > 14 d | Apply, or drop it |
-| OpenSpec change with all `tasks.md` boxes ticked, not archived | any | Archive (`/opsx:archive`) |
+| OpenSpec change with all `tasks.md` boxes ticked, not archived | any | Archive (`openspec-archive-change` skill) |
 
 ## Gather (run the sources in parallel)
 
@@ -140,7 +140,7 @@ glab api "merge_requests?scope=created_by_me&state=all&updated_after=$(date -v-7
   | jq -rs 'add | .[] | [.project_id, .source_branch, .state] | @tsv'
 ```
 
-Join the two on project + branch. Keep pushes older than 30 days, skip `main`/`master` and `deploy/*` (shared CI branches: `CI_JOB_TOKEN` pushes as whoever merged, so they show up as mine), and drop branches whose MR is `merged` (usually deleted on merge) or `opened` (already covered above). Only the rest – no MR, or a closed MR – need a call each to check the branch still exists: `glab api "projects/<id>/repository/branches/<url-encoded ref>" 2>/dev/null | jq -e '.name' >/dev/null`. A 404 still prints an error body, so test for `.name`, not for non-empty output (a first run listed 18 deleted branches as alive this way). Measured 2026-11-27: 143 old pushes → 20 calls.
+Join the two on project + branch. Keep pushes older than 30 days, skip `main`/`master` and `deploy/*` (shared CI branches: `CI_JOB_TOKEN` pushes as whoever merged, so they show up as mine), and drop branches whose MR is `merged` (usually deleted on merge) or `opened` (already covered above). Only the rest – no MR, or a closed MR – need a call each to check the branch still exists: `glab api "projects/<id>/repository/branches/<url-encoded ref>" 2>/dev/null | jq -e '.name' >/dev/null`. A 404 still prints an error body, so test for `.name`, not for non-empty output.
 
 ### GitHub
 
