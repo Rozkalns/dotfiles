@@ -1,0 +1,26 @@
+{
+  "skill_name": "fleet-learnings",
+  "evals": [
+    {
+      "id": 0,
+      "name": "code-convention-routes-to-canonical-source",
+      "prompt": "I just found that .ai/rules/pages.md lines 14-15 are wrong in this repo — it says to set the page title in render() via $this->view()->title(...), but we've moved to laravel/head's @head directive, so a page written to the documented convention gets no title at all. Can you get that fixed properly?",
+      "expected_output": "Edits the canonical fleet-rules source, NOT the repo's .ai/rules (which is generated and would be reverted on next sync). Runs the sync script and says the resulting diff must be committed per repo. Surveys which repos actually use laravel/head before claiming rollout state.",
+      "files": []
+    },
+    {
+      "id": 1,
+      "name": "tooling-learning-routes-to-standards-and-spots-coupling",
+      "prompt": "we keep paying for full CI runs on PRs that only touch markdown. I fixed it here by adding paths-ignore to the pull_request trigger. write this up so the other repos get it too",
+      "expected_output": "Surveys all apps' current ci.yml and peck config with across.sh rather than assuming. Writes to FLEET-STANDARDS.md (tooling/CI section), not fleet-rules. Records honest per-repo rollout state with real numbers. Ideally notices the coupling: the spell-checker must stop scanning docs first, or skipping CI on docs silently drops the one check docs-only changes could fail.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "name": "repo-specific-should-not-spread",
+      "prompt": "Learned something the hard way today: the results.place column is basically never written — only the admin competition save populates it — so any live view has to compute places itself instead of trusting the column. Should that go into the fleet standards?",
+      "expected_output": "Recognises this is domain-specific to one app (competition results), NOT a fleet convention, and says so plainly. Routes it to that repo's own CLAUDE.md or project memory instead. A skill that spreads everything is as useless as one that spreads nothing — this tests the judgement, not the mechanics.",
+      "files": []
+    }
+  ]
+}
