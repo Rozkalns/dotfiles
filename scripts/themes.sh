@@ -12,18 +12,6 @@ export PATH="$_DOTFILES_DIR/bin:$PATH"
 install_catppuccin_themes() {
     info "Installing Catppuccin themes..."
 
-    # Catppuccin for zsh-syntax-highlighting
-    info "Downloading Catppuccin Mocha for zsh-syntax-highlighting..."
-    mkdir -p "$HOME/.config/zsh"
-    curl -fsSL https://raw.githubusercontent.com/catppuccin/zsh-syntax-highlighting/main/themes/catppuccin_mocha-zsh-syntax-highlighting.zsh \
-        -o "$HOME/.config/zsh/catppuccin_mocha-zsh-syntax-highlighting.zsh"
-
-    if [ $? -eq 0 ]; then
-        success "Zsh syntax highlighting theme installed"
-    else
-        error "Failed to download zsh syntax highlighting theme"
-    fi
-
     # Catppuccin for btop
     info "Downloading Catppuccin Mocha for btop..."
     mkdir -p "$HOME/.config/btop/themes"

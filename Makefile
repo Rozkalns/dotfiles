@@ -202,7 +202,7 @@ test:
 	@echo "==> Testing installation..."
 	@echo "Checking symlinks..."
 	@test -L "$$HOME/.zshrc" && echo "✅ .zshrc linked" || echo "❌ .zshrc not linked"
-	@test -L "$$HOME/.config/zsh/custom.zsh" && echo "✅ custom.zsh linked" || echo "❌ custom.zsh not linked"
+	@test -e "$$HOME/.zsh.d/60-aliases.zsh" && echo "✅ zsh.d linked" || echo "❌ zsh.d not linked"
 	@test -L "$$HOME/.config/nvim" && echo "✅ nvim linked" || echo "❌ nvim not linked"
 	@test -L "$$HOME/.vimrc" && echo "✅ .vimrc linked" || echo "❌ .vimrc not linked"
 	@echo ""

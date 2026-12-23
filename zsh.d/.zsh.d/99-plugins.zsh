@@ -20,10 +20,6 @@ ZSH_HIGHLIGHT_HIGHLIGHTERS=(main brackets)
 # Note: Catppuccin theme for zsh-syntax-highlighting is disabled because it
 # overrides autosuggestion colors, making them appear bright instead of dim.
 # The default syntax highlighting colors work well without it.
-#
-# if [ -f ~/.config/zsh/catppuccin_mocha-zsh-syntax-highlighting.zsh ]; then
-#     source ~/.config/zsh/catppuccin_mocha-zsh-syntax-highlighting.zsh
-# fi
 
 # Now load the syntax highlighting plugin (MUST be last!)
 if [ -f $(brew --prefix)/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]; then

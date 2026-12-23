@@ -119,4 +119,4 @@ fi
 # Reload zsh config
 alias reload='source ~/.zshrc'
 alias zshconfig='${EDITOR:-nvim} ~/.zshrc'
-alias aliasconfig='${EDITOR:-nvim} ~/.config/zsh/aliases.zsh'
+alias aliasconfig='${EDITOR:-nvim} ~/.zsh.d/60-aliases.zsh'
